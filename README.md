@@ -1,0 +1,164 @@
+# Amahkel Cuisine: ordering site
+
+*…love at first bite*
+
+An ordering website for Amahkel Cuisine, a Nigerian food business in Leicester. It's built with **Next.js 16 (App Router)**, **SQLite** (`better-sqlite3`) and **Tailwind CSS 4**.
+
+- **Customers** don't need an account. They browse the menu, pick a single portion or a 2L / 3L / 4L tray, add extras and check out with their name, UK mobile, email and UK address. They also pick a delivery or pick-up date at least 48 hours ahead.
+- **The admin** gets a **WhatsApp message** for every new order, through the Meta WhatsApp Cloud API or Twilio. There's also a wa.me link that works without either.
+- **The password-protected admin area** at `/admin` handles orders and order status, menu items, sizes and prices, photos, extras and categories.
+
+---
+
+## Quick start
+
+Requirements: **Node.js 20.9+** (22 LTS recommended).
+
+```bash
+npm install
+cp .env.example .env.local      # then edit .env.local (at least ADMIN_PASSWORD + ADMIN_SESSION_SECRET)
+npm run dev                     # http://localhost:3000
+```
+
+The SQLite database is created automatically at `data/amahkel.db` on first run. It's seeded with the full menu from the price lists: 51 dishes, single-portion and tray prices, and the 5 extras.
+
+Production:
+
+```bash
+npm run build
+npm start                       # serves on port 3000 (use -p to change)
+```
+
+To wipe all data and re-seed the menu, stop the server and run `npm run db:reset`.
+
+Generate a session secret:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+---
+
+## Environment variables
+
+| Variable | Required | What it does |
+|---|---|---|
+| `ADMIN_PASSWORD` | **yes** | Password for `/admin`. The admin area stays locked until it's set. |
+| `ADMIN_SESSION_SECRET` | **yes** | Random string, 16 characters or more (64 hex recommended). Signs the admin session cookie. |
+| `NEXT_PUBLIC_SITE_URL` | recommended | Public URL, e.g. `https://amahkelcuisine.co.uk`. Used for the admin link in WhatsApp alerts and for social previews. |
+| `DATABASE_PATH` | no | SQLite file path. Default `./data/amahkel.db`. Uploaded dish photos go in an `uploads/` folder next to it. |
+| `ADMIN_WHATSAPP_NUMBER` | no | Number that receives order alerts and wa.me messages. Default `447312159269`. |
+| `WHATSAPP_PROVIDER` | no | `meta`, `twilio` or `none` (default). |
+| `WHATSAPP_CLOUD_TOKEN` | for `meta` | Permanent access token (System User token) from Meta Business. |
+| `WHATSAPP_PHONE_NUMBER_ID` | for `meta` | The *Phone number ID* of your WhatsApp Business sender (not the number itself). |
+| `WHATSAPP_API_VERSION` | no | Graph API version. Default `v21.0`. |
+| `WHATSAPP_TEMPLATE_NAME` | recommended for `meta` | Approved template name (see below). |
+| `WHATSAPP_TEMPLATE_LANG` | no | Template language code. Default `en_GB`. |
+| `TWILIO_ACCOUNT_SID` | for `twilio` | Twilio Account SID. |
+| `TWILIO_AUTH_TOKEN` | for `twilio` | Twilio Auth Token. |
+| `TWILIO_WHATSAPP_FROM` | for `twilio` | Your Twilio WhatsApp sender, e.g. `+14155238886` (sandbox). |
+| `TWILIO_CONTENT_SID` | recommended for `twilio` | Approved Content Template SID (`HX…`). |
+| `BANK_ACCOUNT_NAME`, `BANK_SORT_CODE`, `BANK_ACCOUNT_NUMBER` | no | Shown on the order confirmation page. If any is blank, customers are told payment details will come on WhatsApp. |
+
+---
+
+## WhatsApp order notifications
+
+When an order is placed, `lib/whatsapp.ts` sends the admin a message with the reference, customer details, address, date and time, items, extras, total and notes. It also includes a link to the order in the admin area.
+
+The result (sent / failed / disabled) and any error are saved on the order. The admin order page shows them, with **Resend via API** and **Open in WhatsApp (wa.me)** buttons. A failed send never blocks the customer's order.
+
+### Why use a template
+
+WhatsApp only delivers *free-form* business messages to someone who has messaged the business number in the last 24 hours. For reliable alerts, create a **utility template** with four body variables:
+
+```
+New order {{1}} from {{2}}
+Total: {{3}}
+{{4}}
+```
+
+The variables are: `{{1}}` order reference, `{{2}}` customer name, `{{3}}` total, and `{{4}}` a one-line order summary (items, extras, date, address, phone, notes).
+
+- **Meta Cloud API:** create the template in WhatsApp Manager, then set `WHATSAPP_TEMPLATE_NAME` (and `WHATSAPP_TEMPLATE_LANG`). Without a template, a plain text message is sent.
+- **Twilio:** create a Content Template with the same 4 variables, then set `TWILIO_CONTENT_SID`. Without it, a plain `Body` is sent. That's fine in the Twilio sandbox once the admin phone has joined it.
+
+Note: the sending number must be a WhatsApp Business API number (Meta or Twilio). It can't be the same number as the admin's personal WhatsApp on +44 7312 159269.
+
+### The wa.me fallback (works with no setup)
+
+- After checkout, the customer sees a **"Send my order on WhatsApp"** button that opens a chat to +44 7312 159269 with the order pre-filled.
+- In admin, **Open in WhatsApp (wa.me)** opens the full order message, and **Message customer** opens a chat with the customer.
+
+---
+
+## How ordering works
+
+1. The customer adds dishes to the cart. Each dish can have several sizes, e.g. *Single portion*, *2L tray*, *3L tray*, *4L tray*. The cart is kept in the browser and re-priced from the live menu on every page.
+2. At checkout, the server validates everything again:
+   - **UK mobile**: `07…`, `+44 7…` or `0044 7…`, stored as `+447…`
+   - **UK postcode**: full official format, stored as e.g. `LE1 6FB`. Postcodes starting with `LE` are tagged as *Leicester*; anything else is *UK-wide*.
+   - **Date** at least 2 days ahead (London time) for the 48-hour notice, plus a time slot
+   - The customer must confirm they understand that **payment must be confirmed before the order is placed**
+   - Prices always come from the database, never from the browser.
+3. The order is saved as **Awaiting payment** and the admin gets a WhatsApp alert. The customer gets a private order page at `/order/<ref>?t=<token>` with payment instructions.
+4. The admin confirms payment and moves the order along: **Awaiting payment → Payment confirmed → Preparing → Ready → Out for delivery → Completed**, or **Cancelled**. Every change goes into the order's history, and the customer's order page shows the current status.
+
+Extras (pomo, smoked fish, dried fish, smoked turkey, smoked chicken) start **without a price** because the flyer doesn't list one. They show as "price confirmed on WhatsApp", and the order is flagged so the admin agrees the cost before taking payment. Set prices in **Admin → Extras** to have them added to the total automatically.
+
+Delivery charges aren't calculated. Customers are told any delivery charge is confirmed on WhatsApp.
+
+---
+
+## Admin area (`/admin`)
+
+| Page | What you can do |
+|---|---|
+| Dashboard | Orders awaiting payment, in progress and new today, confirmed sales over the last 30 days, upcoming deliveries and latest orders. Refreshes every 30 s. |
+| Orders | Filter by status, search by reference, name, phone, email or postcode. Open an order to update its status (one-click "next step" or any status with a note), add internal notes, message the customer, resend the WhatsApp alert, or delete it. |
+| Menu & prices | Edit any price inline and save them all at once. Hide or show and feature or unfeature dishes. Add or edit dishes: name, description, category, position, photo upload, and any number of sizes, each with a price and an on-sale switch. |
+| Extras | Add, rename, price and hide extras. |
+| Categories | Rename, describe and reorder menu sections. Add new ones. |
+
+Security: the session cookie is HMAC-signed, httpOnly and SameSite=Lax, and lasts 12 hours. Admin routes are protected by `proxy.ts`, and every page and server action checks again. Login is limited to 8 attempts per 15 minutes per IP. Checkout is limited to 10 orders per hour per IP, with a honeypot field against bots.
+
+---
+
+## Project structure
+
+```
+app/
+  (site)/            public pages: home, menu, cart, checkout, order/[ref], events
+  admin/             login, (panel)/ dashboard, orders, menu, extras, categories, actions.ts
+  api/orders         POST: validate + create order + WhatsApp alert
+  api/uploads/[file] serves uploaded dish photos
+components/          UI (cart, checkout form, dish cards, admin widgets)
+lib/
+  db.ts              SQLite connection, schema, auto-seed
+  seed-data.ts       menu from the price lists (edit before first run to change the seed)
+  queries.ts         menu + order queries, createOrder
+  validation.ts      zod checkout schema, UK postcode/mobile validation
+  whatsapp.ts        Meta Cloud API / Twilio sender + message builders
+  auth.ts, session.ts admin auth
+proxy.ts             protects /admin/*
+public/images/       logo and food photos from the flyer
+```
+
+---
+
+## Deploying
+
+SQLite needs a **persistent, writable disk**, so deploy to a VPS or a host with volumes, for example Railway, Render (with a disk), Fly.io or a DigitalOcean droplet. Serverless platforms like Vercel won't work, because their filesystem is wiped between requests.
+
+1. `npm ci && npm run build`
+2. Set the environment variables, with `DATABASE_PATH` on the persistent volume, e.g. `/data/amahkel.db`.
+3. `npm start` behind HTTPS (the admin cookie is `secure` in production).
+4. Back up the `.db` file and the `uploads/` folder regularly.
+
+---
+
+## Customising
+
+- **Dish photos:** dishes without a photo show a branded green tile. Upload real photos in Admin → Menu → Edit.
+- **Business notes:** text for the 48-hour notice, payment, delivery, extras and events is in `components/InfoNotes.tsx` and `lib/site.ts`.
+- **Colours and fonts:** `app/globals.css` (`--color-brand-*`, `--color-sun-*`) and `app/layout.tsx`.

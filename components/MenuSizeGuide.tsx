@@ -1,8 +1,8 @@
 const SIZES = [
-  { label: "Portion", note: "Single serving", w: 56, h: 30 },
-  { label: "2L", note: "Party tray", w: 84, h: 44 },
-  { label: "3L", note: "Party tray", w: 104, h: 54 },
-  { label: "4L", note: "Party tray", w: 124, h: 64 },
+  { label: "Portion", note: "Single serving", w: 48, h: 26 },
+  { label: "2L", note: "Party tray", w: 72, h: 38 },
+  { label: "3L", note: "Party tray", w: 92, h: 48 },
+  { label: "4L", note: "Party tray", w: 112, h: 58 },
 ];
 
 export function MenuSizeGuide() {
@@ -10,7 +10,7 @@ export function MenuSizeGuide() {
   let x = 28;
   const items = SIZES.map((s) => {
     const item = { ...s, x };
-    x += s.w + 30;
+    x += s.w + 22;
     return item;
   });
 
@@ -30,7 +30,7 @@ export function MenuSizeGuide() {
           return (
             <g key={s.label}>
               <path
-                d={`M${s.x} ${top} h${s.w} a0 0 0 0 1 0 0 c0 ${s.h * 0.85} -${s.w * 0.2} ${s.h} -${s.w * 0.5} ${s.h} s-${s.w * 0.5} -${s.h * 0.15} -${s.w * 0.5} -${s.h} z`}
+                d={`M${s.x} ${top} H${s.x + s.w} C${s.x + s.w} ${top + s.h * 0.9} ${s.x + s.w * 0.75} ${baseline} ${s.x + s.w / 2} ${baseline} C${s.x + s.w * 0.25} ${baseline} ${s.x} ${top + s.h * 0.9} ${s.x} ${top} Z`}
                 fill="#ffd20a"
                 fillOpacity={s.label === "Portion" ? 0.55 : 0.9}
               />

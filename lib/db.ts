@@ -140,6 +140,8 @@ async function open(): Promise<Sql> {
     // One connection per serverless instance; pooled hosts (e.g. Neon/pgbouncer) also need unnamed statements.
     max: process.env.VERCEL ? 1 : 10,
     prepare: false,
+    // Supabase's pooler mishandles pipelined queries (hangs/garbled results), so send one at a time.
+    max_pipeline: 1,
     idle_timeout: 20,
     onnotice: () => {},
   });

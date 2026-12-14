@@ -6,9 +6,9 @@ import { formatGBP } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Menu" };
 
-export default function MenuPage() {
-  const menu = getPublicMenu();
-  const extras = getExtras(true);
+export default async function MenuPage() {
+  const menu = await getPublicMenu();
+  const extras = await getExtras(true);
   const dishCount = menu.reduce((count, category) => count + category.dishes.length, 0);
 
   return (

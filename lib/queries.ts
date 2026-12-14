@@ -1,6 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
-import { db } from "./db";
+import { getDb } from "./db";
 import { isLeicesterPostcode, normalisePostcode, normaliseUkMobile } from "./validation";
 import type { z } from "zod";
 import type { checkoutSchema } from "./validation";
@@ -59,76 +59,74 @@ export type FullOrder = Order & { items: OrderItem[]; extras: OrderExtra[]; even
 
 // ───────────────────────── Menu ─────────────────────────
 
-export function getCategories(): Category[] {
-  return db.prepare("SELECT * FROM categories ORDER BY sort_order, id").all() as Category[];
+export async function getCategories(): Promise<Category[]> {
+  const sql = await getDb();
+  return sql<Category[]>`SELECT * FROM categories ORDER BY sort_order, id`;
 }
 
-function attachVariants(dishes: Dish[], activeOnly: boolean): DishWithVariants[] {
+async function attachVariants(dishes: Dish[], activeOnly: boolean): Promise<DishWithVariants[]> {
   if (dishes.length === 0) return [];
+  const sql = await getDb();
   const ids = dishes.map((d) => d.id);
-  const rows = db
-    .prepare(
-      `SELECT * FROM variants WHERE dish_id IN (${ids.map(() => "?").join(",")}) ${activeOnly ? "AND is_active = 1" : ""} ORDER BY sort_order, id`,
-    )
-    .all(...ids) as Variant[];
+  const rows = await sql<Variant[]>`
+    SELECT * FROM variants WHERE dish_id IN ${sql(ids)} ${activeOnly ? sql`AND is_active = 1` : sql``} ORDER BY sort_order, id`;
   const byDish = new Map<number, Variant[]>();
   for (const v of rows) byDish.set(v.dish_id, [...(byDish.get(v.dish_id) ?? []), v]);
   return dishes.map((d) => ({ ...d, variants: byDish.get(d.id) ?? [] }));
 }
 
 /** Public menu: available dishes with at least one active variant, grouped by category. */
-export function getPublicMenu() {
-  const categories = getCategories();
-  const dishes = db
-    .prepare("SELECT * FROM dishes WHERE is_available = 1 ORDER BY sort_order, id")
-    .all() as Dish[];
-  const withVariants = attachVariants(dishes, true).filter((d) => d.variants.length > 0);
+export async function getPublicMenu() {
+  const sql = await getDb();
+  const [categories, dishes] = await Promise.all([
+    getCategories(),
+    sql<Dish[]>`SELECT * FROM dishes WHERE is_available = 1 ORDER BY sort_order, id`,
+  ]);
+  const withVariants = (await attachVariants(dishes, true)).filter((d) => d.variants.length > 0);
   return categories
     .map((c) => ({ ...c, dishes: withVariants.filter((d) => d.category_id === c.id) }))
     .filter((c) => c.dishes.length > 0);
 }
 
-export function getFeaturedDishes(limit = 8) {
-  const dishes = db
-    .prepare("SELECT * FROM dishes WHERE is_available = 1 AND is_featured = 1 ORDER BY sort_order, id LIMIT ?")
-    .all(limit) as Dish[];
-  return attachVariants(dishes, true).filter((d) => d.variants.length > 0);
+export async function getFeaturedDishes(limit = 8) {
+  const sql = await getDb();
+  const dishes = await sql<Dish[]>`
+    SELECT * FROM dishes WHERE is_available = 1 AND is_featured = 1 ORDER BY sort_order, id LIMIT ${limit}`;
+  return (await attachVariants(dishes, true)).filter((d) => d.variants.length > 0);
 }
 
-export function getAllDishesAdmin() {
-  const dishes = db
-    .prepare(
-      `SELECT d.*, c.name AS category_name FROM dishes d JOIN categories c ON c.id = d.category_id
-       ORDER BY c.sort_order, c.id, d.sort_order, d.id`,
-    )
-    .all() as (Dish & { category_name: string })[];
+export async function getAllDishesAdmin() {
+  const sql = await getDb();
+  const dishes = await sql<(Dish & { category_name: string })[]>`
+    SELECT d.*, c.name AS category_name FROM dishes d JOIN categories c ON c.id = d.category_id
+    ORDER BY c.sort_order, c.id, d.sort_order, d.id`;
   return attachVariants(dishes, false);
 }
 
-export function getDish(id: number): DishWithVariants | null {
-  const dish = db.prepare("SELECT * FROM dishes WHERE id = ?").get(id) as Dish | undefined;
+export async function getDish(id: number): Promise<DishWithVariants | null> {
+  const sql = await getDb();
+  const [dish] = await sql<Dish[]>`SELECT * FROM dishes WHERE id = ${id}`;
   if (!dish) return null;
-  return attachVariants([dish], false)[0];
+  return (await attachVariants([dish], false))[0];
 }
 
-export function getExtras(availableOnly = false): Extra[] {
-  return db
-    .prepare(`SELECT * FROM extras ${availableOnly ? "WHERE is_available = 1" : ""} ORDER BY sort_order, id`)
-    .all() as Extra[];
+export async function getExtras(availableOnly = false): Promise<Extra[]> {
+  const sql = await getDb();
+  return sql<Extra[]>`SELECT * FROM extras ${availableOnly ? sql`WHERE is_available = 1` : sql``} ORDER BY sort_order, id`;
 }
+
+type CatalogRow = { variantId: number; label: string; pricePence: number; dishId: number; dishName: string; imageUrl: string | null };
 
 /** Catalogue map used by the client cart to re-price and drop unavailable lines. */
-export function getCatalog() {
-  const rows = db
-    .prepare(
-      `SELECT v.id AS variantId, v.label, v.price_pence AS pricePence, d.id AS dishId, d.name AS dishName, d.image_url AS imageUrl
-       FROM variants v JOIN dishes d ON d.id = v.dish_id
-       WHERE v.is_active = 1 AND d.is_available = 1`,
-    )
-    .all() as { variantId: number; label: string; pricePence: number; dishId: number; dishName: string; imageUrl: string | null }[];
+export async function getCatalog(): Promise<Record<number, CatalogRow>> {
+  const sql = await getDb();
+  const rows = await sql<CatalogRow[]>`
+    SELECT v.id AS "variantId", v.label, v.price_pence AS "pricePence", d.id AS "dishId", d.name AS "dishName", d.image_url AS "imageUrl"
+    FROM variants v JOIN dishes d ON d.id = v.dish_id
+    WHERE v.is_active = 1 AND d.is_available = 1`;
   return Object.fromEntries(rows.map((r) => [r.variantId, r]));
 }
-export type Catalog = ReturnType<typeof getCatalog>;
+export type Catalog = Record<number, CatalogRow>;
 
 // ───────────────────────── Orders ─────────────────────────
 
@@ -144,15 +142,13 @@ export class OrderError extends Error {}
 
 type CheckoutData = z.output<typeof checkoutSchema>;
 
-export function createOrder(input: CheckoutData) {
+export async function createOrder(input: CheckoutData) {
+  const sql = await getDb();
   const variantIds = input.items.map((i) => i.variantId);
-  const rows = db
-    .prepare(
-      `SELECT v.id, v.label, v.price_pence, d.id AS dish_id, d.name AS dish_name
-       FROM variants v JOIN dishes d ON d.id = v.dish_id
-       WHERE v.is_active = 1 AND d.is_available = 1 AND v.id IN (${variantIds.map(() => "?").join(",")})`,
-    )
-    .all(...variantIds) as { id: number; label: string; price_pence: number; dish_id: number; dish_name: string }[];
+  const rows = await sql<{ id: number; label: string; price_pence: number; dish_id: number; dish_name: string }[]>`
+    SELECT v.id, v.label, v.price_pence, d.id AS dish_id, d.name AS dish_name
+    FROM variants v JOIN dishes d ON d.id = v.dish_id
+    WHERE v.is_active = 1 AND d.is_available = 1 AND v.id IN ${sql(variantIds)}`;
   const byId = new Map(rows.map((r) => [r.id, r]));
 
   // Merge duplicate lines
@@ -165,7 +161,7 @@ export function createOrder(input: CheckoutData) {
     return { ...v, quantity, line: v.price_pence * quantity };
   });
 
-  const extrasAvail = new Map(getExtras(true).map((e) => [e.id, e]));
+  const extrasAvail = new Map((await getExtras(true)).map((e) => [e.id, e]));
   const extraLines = input.extras.map((e) => {
     const x = extrasAvail.get(e.extraId);
     if (!x) throw new OrderError("One of the extras you picked is no longer available.");
@@ -179,65 +175,46 @@ export function createOrder(input: CheckoutData) {
 
   const postcode = normalisePostcode(input.postcode);
   const phone = normaliseUkMobile(input.phone)!;
+  const token = crypto.randomBytes(16).toString("hex");
 
-  const insertOrder = db.prepare(`
-    INSERT INTO orders (ref, view_token, customer_name, phone, email, address_line1, address_line2, city, postcode,
-      delivery_zone, fulfilment, required_date, time_slot, notes, subtotal_pence, has_unpriced_extras)
-    VALUES (@ref, @token, @name, @phone, @email, @a1, @a2, @city, @postcode, @zone, @fulfilment, @date, @slot, @notes, @subtotal, @unpriced)
-  `);
-  const insertItem = db.prepare(`
-    INSERT INTO order_items (order_id, dish_id, variant_id, dish_name, variant_label, unit_price_pence, quantity, line_total_pence)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-  const insertExtra = db.prepare(
-    "INSERT INTO order_extras (order_id, extra_id, name, unit_price_pence, quantity) VALUES (?, ?, ?, ?, ?)",
-  );
-  const insertEvent = db.prepare("INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)");
-
-  const tx = db.transaction(() => {
+  return sql.begin(async (tx) => {
     let ref = makeRef();
-    while (db.prepare("SELECT 1 FROM orders WHERE ref = ?").get(ref)) ref = makeRef();
-    const token = crypto.randomBytes(16).toString("hex");
-    const id = insertOrder.run({
-      ref,
-      token,
-      name: input.name,
-      phone,
-      email: input.email,
-      a1: input.addressLine1,
-      a2: input.addressLine2 ?? "",
-      city: input.city,
-      postcode,
-      zone: isLeicesterPostcode(postcode) ? "leicester" : "uk",
-      fulfilment: input.fulfilment,
-      date: input.requiredDate,
-      slot: input.timeSlot,
-      notes: input.notes ?? "",
-      subtotal,
-      unpriced: hasUnpriced ? 1 : 0,
-    }).lastInsertRowid as number;
-    for (const l of lines) insertItem.run(id, l.dish_id, l.id, l.dish_name, l.label, l.price_pence, l.quantity, l.line);
-    for (const e of extraLines) insertExtra.run(id, e.id, e.name, e.price_pence, e.quantity);
-    insertEvent.run(id, "pending_payment", "Order placed on website");
+    while ((await tx`SELECT 1 FROM orders WHERE ref = ${ref}`).length > 0) ref = makeRef();
+    const [{ id }] = await tx<{ id: number }[]>`
+      INSERT INTO orders (ref, view_token, customer_name, phone, email, address_line1, address_line2, city, postcode,
+        delivery_zone, fulfilment, required_date, time_slot, notes, subtotal_pence, has_unpriced_extras)
+      VALUES (${ref}, ${token}, ${input.name}, ${phone}, ${input.email}, ${input.addressLine1}, ${input.addressLine2 ?? ""},
+        ${input.city}, ${postcode}, ${isLeicesterPostcode(postcode) ? "leicester" : "uk"}, ${input.fulfilment},
+        ${input.requiredDate}, ${input.timeSlot}, ${input.notes ?? ""}, ${subtotal}, ${hasUnpriced ? 1 : 0})
+      RETURNING id`;
+    for (const l of lines) {
+      await tx`
+        INSERT INTO order_items (order_id, dish_id, variant_id, dish_name, variant_label, unit_price_pence, quantity, line_total_pence)
+        VALUES (${id}, ${l.dish_id}, ${l.id}, ${l.dish_name}, ${l.label}, ${l.price_pence}, ${l.quantity}, ${l.line})`;
+    }
+    for (const e of extraLines) {
+      await tx`INSERT INTO order_extras (order_id, extra_id, name, unit_price_pence, quantity) VALUES (${id}, ${e.id}, ${e.name}, ${e.price_pence}, ${e.quantity})`;
+    }
+    await tx`INSERT INTO order_events (order_id, status, note) VALUES (${id}, 'pending_payment', 'Order placed on website')`;
     return { id, ref, token };
   });
-  return tx();
 }
 
-export function getOrderById(id: number): FullOrder | null {
-  const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(id) as Order | undefined;
+export async function getOrderById(id: number): Promise<FullOrder | null> {
+  const sql = await getDb();
+  const [order] = await sql<Order[]>`SELECT * FROM orders WHERE id = ${id}`;
   if (!order) return null;
-  return {
-    ...order,
-    items: db.prepare("SELECT * FROM order_items WHERE order_id = ? ORDER BY id").all(id) as OrderItem[],
-    extras: db.prepare("SELECT * FROM order_extras WHERE order_id = ? ORDER BY id").all(id) as OrderExtra[],
-    events: db.prepare("SELECT * FROM order_events WHERE order_id = ? ORDER BY id DESC").all(id) as OrderEvent[],
-  };
+  const [items, extras, events] = await Promise.all([
+    sql<OrderItem[]>`SELECT * FROM order_items WHERE order_id = ${id} ORDER BY id`,
+    sql<OrderExtra[]>`SELECT * FROM order_extras WHERE order_id = ${id} ORDER BY id`,
+    sql<OrderEvent[]>`SELECT * FROM order_events WHERE order_id = ${id} ORDER BY id DESC`,
+  ]);
+  return { ...order, items, extras, events };
 }
 
-export function getOrderByRefAndToken(ref: string, token: string): FullOrder | null {
-  const row = db.prepare("SELECT id, view_token FROM orders WHERE ref = ?").get(ref) as
-    | { id: number; view_token: string }
-    | undefined;
+export async function getOrderByRefAndToken(ref: string, token: string): Promise<FullOrder | null> {
+  const sql = await getDb();
+  const [row] = await sql<{ id: number; view_token: string }[]>`SELECT id, view_token FROM orders WHERE ref = ${ref}`;
   if (!row || !token) return null;
   const a = Buffer.from(row.view_token);
   const b = Buffer.from(token);
@@ -245,51 +222,57 @@ export function getOrderByRefAndToken(ref: string, token: string): FullOrder | n
   return getOrderById(row.id);
 }
 
-export function listOrders(opts: { status?: string; q?: string; limit?: number; offset?: number }) {
-  const where: string[] = [];
-  const params: (string | number)[] = [];
+export async function listOrders(opts: { status?: string; q?: string; limit?: number; offset?: number }) {
+  const sql = await getDb();
+  const conds: ReturnType<typeof sql>[] = [];
   if (opts.status && opts.status !== "all") {
-    if (opts.status === "active") where.push("status NOT IN ('completed','cancelled')");
-    else {
-      where.push("status = ?");
-      params.push(opts.status);
-    }
+    if (opts.status === "active") conds.push(sql`status NOT IN ('completed','cancelled')`);
+    else conds.push(sql`status = ${opts.status}`);
   }
   if (opts.q) {
-    where.push("(ref LIKE ? OR customer_name LIKE ? OR phone LIKE ? OR email LIKE ? OR postcode LIKE ?)");
     const like = `%${opts.q}%`;
-    params.push(like, like, like, like, like);
+    conds.push(sql`(ref ILIKE ${like} OR customer_name ILIKE ${like} OR phone ILIKE ${like} OR email ILIKE ${like} OR postcode ILIKE ${like})`);
   }
-  const w = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const total = (db.prepare(`SELECT COUNT(*) AS n FROM orders ${w}`).get(...params) as { n: number }).n;
-  const rows = db
-    .prepare(
-      `SELECT o.*, (SELECT COALESCE(SUM(quantity),0) FROM order_items WHERE order_id = o.id) AS item_count
-       FROM orders o ${w} ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?`,
-    )
-    .all(...params, opts.limit ?? 25, opts.offset ?? 0) as (Order & { item_count: number })[];
+  const w = conds.length ? sql`WHERE ${conds.reduce((a, c) => sql`${a} AND ${c}`)}` : sql``;
+  const [{ n: total }] = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM orders ${w}`;
+  const rows = await sql<(Order & { item_count: number })[]>`
+    SELECT o.*, (SELECT COALESCE(SUM(quantity),0)::int FROM order_items WHERE order_id = o.id) AS item_count
+    FROM orders o ${w} ORDER BY o.created_at DESC, o.id DESC LIMIT ${opts.limit ?? 25} OFFSET ${opts.offset ?? 0}`;
   return { total, rows };
 }
 
-export function getDashboardStats() {
-  const one = <T,>(sql: string, ...p: unknown[]) => db.prepare(sql).get(...p) as T;
-  return {
-    awaitingPayment: one<{ n: number }>("SELECT COUNT(*) n FROM orders WHERE status = 'pending_payment'").n,
-    active: one<{ n: number }>("SELECT COUNT(*) n FROM orders WHERE status IN ('confirmed','preparing','ready','out_for_delivery')").n,
-    today: one<{ n: number }>("SELECT COUNT(*) n FROM orders WHERE date(created_at) = date('now')").n,
-    revenue30: one<{ s: number }>(
-      "SELECT COALESCE(SUM(subtotal_pence),0) s FROM orders WHERE status NOT IN ('cancelled','pending_payment') AND created_at >= datetime('now','-30 days')",
-    ).s,
-    upcoming: db
-      .prepare(
-        `SELECT * FROM orders WHERE status NOT IN ('completed','cancelled') AND required_date >= date('now')
-         ORDER BY required_date, time_slot LIMIT 8`,
-      )
-      .all() as Order[],
-    dishes: one<{ n: number }>("SELECT COUNT(*) n FROM dishes WHERE is_available = 1").n,
-  };
+export async function getDashboardStats() {
+  const sql = await getDb();
+  const utcNow = sql`(now() at time zone 'utc')`;
+  const [counts] = await sql<{ awaitingPayment: number; active: number; today: number; revenue30: number; dishes: number }[]>`
+    SELECT
+      (SELECT COUNT(*)::int FROM orders WHERE status = 'pending_payment') AS "awaitingPayment",
+      (SELECT COUNT(*)::int FROM orders WHERE status IN ('confirmed','preparing','ready','out_for_delivery')) AS active,
+      (SELECT COUNT(*)::int FROM orders WHERE LEFT(created_at, 10) = to_char(${utcNow}, 'YYYY-MM-DD')) AS today,
+      (SELECT COALESCE(SUM(subtotal_pence),0)::int FROM orders
+         WHERE status NOT IN ('cancelled','pending_payment')
+         AND created_at >= to_char(${utcNow} - interval '30 days', 'YYYY-MM-DD HH24:MI:SS')) AS revenue30,
+      (SELECT COUNT(*)::int FROM dishes WHERE is_available = 1) AS dishes`;
+  const upcoming = await sql<Order[]>`
+    SELECT * FROM orders WHERE status NOT IN ('completed','cancelled') AND required_date >= to_char(${utcNow}, 'YYYY-MM-DD')
+    ORDER BY required_date, time_slot LIMIT 8`;
+  return { ...counts, upcoming };
 }
 
-export function setNotifyStatus(orderId: number, status: string, detail: string) {
-  db.prepare("UPDATE orders SET notify_status = ?, notify_detail = ? WHERE id = ?").run(status, detail.slice(0, 500), orderId);
+export async function setNotifyStatus(orderId: number, status: string, detail: string) {
+  const sql = await getDb();
+  await sql`UPDATE orders SET notify_status = ${status}, notify_detail = ${detail.slice(0, 500)} WHERE id = ${orderId}`;
+}
+
+/** Number of dishes in each category, keyed by category id. */
+export async function getDishCountsByCategory() {
+  const sql = await getDb();
+  const rows = await sql<{ category_id: number; n: number }[]>`SELECT category_id, COUNT(*)::int AS n FROM dishes GROUP BY category_id`;
+  return new Map(rows.map((r) => [r.category_id, r.n]));
+}
+
+export async function countAwaitingPayment() {
+  const sql = await getDb();
+  const [{ n }] = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM orders WHERE status = 'pending_payment'`;
+  return n;
 }

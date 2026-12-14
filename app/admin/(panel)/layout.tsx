@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
 import { AdminNav } from "@/components/admin/AdminNav";
-import { db } from "@/lib/db";
+import { countAwaitingPayment } from "@/lib/queries";
 
 export const metadata: Metadata = { title: { default: "Admin", template: "%s · Admin" }, robots: { index: false } };
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
-  const { n } = db.prepare("SELECT COUNT(*) n FROM orders WHERE status = 'pending_payment'").get() as { n: number };
+  const n = await countAwaitingPayment();
   return (
     <div className="min-h-dvh bg-neutral-50 lg:flex">
       <AdminNav pending={n} />

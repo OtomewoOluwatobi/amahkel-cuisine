@@ -42,8 +42,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { id, ref, token } = createOrder(parsed.data);
-    const order = getOrderById(id)!;
+    const { id, ref, token } = await createOrder(parsed.data);
+    const order = (await getOrderById(id))!;
     await notifyAdminOfOrder(order); // never throws; result is stored on the order
     return NextResponse.json({ ref, token }, { status: 201 });
   } catch (err) {

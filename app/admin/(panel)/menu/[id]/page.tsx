@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Edit dish" };
 export default async function EditDish({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
   const { id } = await params;
   const { saved } = await searchParams;
-  const dish = getDish(Number(id));
+  const dish = await getDish(Number(id));
   if (!dish) notFound();
   return (
     <>
@@ -26,7 +26,7 @@ export default async function EditDish({ params, searchParams }: { params: Promi
         </form>
       </div>
       {saved && <p className="mt-3 rounded-lg bg-brand-50 p-3 text-sm text-brand-800">✓ Dish created.</p>}
-      <DishForm categories={getCategories()} dish={dish} />
+      <DishForm categories={await getCategories()} dish={dish} />
     </>
   );
 }

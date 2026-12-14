@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#146b22" };
 
-// Every page reads live data from SQLite.
+// Every page reads live data from the database.
 export const dynamic = "force-dynamic";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

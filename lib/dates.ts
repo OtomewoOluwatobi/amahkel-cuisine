@@ -26,9 +26,9 @@ export function formatDate(isoDate: string) {
   });
 }
 
-export function formatDateTime(sqliteUtc: string) {
-  // SQLite CURRENT_TIMESTAMP is "YYYY-MM-DD HH:MM:SS" in UTC
-  const d = new Date(sqliteUtc.replace(" ", "T") + "Z");
+export function formatDateTime(utc: string) {
+  // Stored as "YYYY-MM-DD HH:MM:SS" in UTC
+  const d = new Date(utc.replace(" ", "T") + "Z");
   return d.toLocaleString("en-GB", {
     timeZone: TZ, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
   });

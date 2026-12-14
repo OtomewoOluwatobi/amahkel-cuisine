@@ -6,8 +6,8 @@ import { getExtras } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Extras" };
 
-export default function ExtrasPage() {
-  const extras = getExtras();
+export default async function ExtrasPage() {
+  const extras = await getExtras();
   return (
     <>
       <h1 className="text-2xl font-semibold text-brand-900">Extras</h1>

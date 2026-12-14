@@ -27,7 +27,7 @@ const NEXT_STEP: Record<string, string> = {
 
 export default async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const order = getOrderById(Number(id));
+  const order = await getOrderById(Number(id));
   if (!order) notFound();
 
   const next = NEXT_STEP[order.status];

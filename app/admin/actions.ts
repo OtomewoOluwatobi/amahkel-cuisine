@@ -4,13 +4,16 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { db } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { checkPassword, clearThrottle, endSession, loginThrottled, requireAdmin, startSession, adminConfigured } from "@/lib/auth";
 import { getDish, getOrderById } from "@/lib/queries";
 import { isOrderStatus } from "@/lib/orders-meta";
 import { parsePounds } from "@/lib/money";
 import { deleteImage, saveImage } from "@/lib/uploads";
 import { notifyAdminOfOrder } from "@/lib/whatsapp";
+
+/** Current UTC time in the "YYYY-MM-DD HH:MM:SS" format used by the created_at/updated_at columns. */
+const now = () => new Date().toISOString().slice(0, 19).replace("T", " ");
 
 export type ActionState = { error?: string; ok?: string } | undefined;
 
@@ -41,12 +44,13 @@ export async function updateOrderStatus(formData: FormData) {
   const status = String(formData.get("status"));
   const note = String(formData.get("note") ?? "").trim().slice(0, 500);
   if (!id || !isOrderStatus(status)) return;
-  const current = db.prepare("SELECT status FROM orders WHERE id = ?").get(id) as { status: string } | undefined;
+  const sql = await getDb();
+  const [current] = await sql<{ status: string }[]>`SELECT status FROM orders WHERE id = ${id}`;
   if (!current) return;
-  db.transaction(() => {
-    db.prepare("UPDATE orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(status, id);
-    if (current.status !== status || note) db.prepare("INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)").run(id, status, note);
-  })();
+  await sql.begin(async (tx) => {
+    await tx`UPDATE orders SET status = ${status}, updated_at = ${now()} WHERE id = ${id}`;
+    if (current.status !== status || note) await tx`INSERT INTO order_events (order_id, status, note) VALUES (${id}, ${status}, ${note})`;
+  });
   revalidatePath("/admin", "layout");
 }
 
@@ -54,13 +58,14 @@ export async function saveAdminNote(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("orderId"));
   const note = String(formData.get("adminNote") ?? "").slice(0, 2000);
-  db.prepare("UPDATE orders SET admin_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(note, id);
+  const sql = await getDb();
+  await sql`UPDATE orders SET admin_note = ${note}, updated_at = ${now()} WHERE id = ${id}`;
   revalidatePath(`/admin/orders/${id}`);
 }
 
 export async function resendNotification(formData: FormData) {
   await requireAdmin();
-  const order = getOrderById(Number(formData.get("orderId")));
+  const order = await getOrderById(Number(formData.get("orderId")));
   if (order) await notifyAdminOfOrder(order);
   revalidatePath(`/admin/orders/${order?.id}`);
 }
@@ -68,7 +73,8 @@ export async function resendNotification(formData: FormData) {
 export async function deleteOrder(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("orderId"));
-  db.prepare("DELETE FROM orders WHERE id = ?").run(id);
+  const sql = await getDb();
+  await sql`DELETE FROM orders WHERE id = ${id}`;
   revalidatePath("/admin", "layout");
   redirect("/admin/orders");
 }
@@ -117,9 +123,11 @@ export async function saveDish(_prev: ActionState, formData: FormData): Promise<
     priced.push({ id: v.id, label: v.label, price_pence: p, is_active: v.is_active });
   }
 
-  if (!db.prepare("SELECT 1 FROM categories WHERE id = ?").get(parsed.data.category_id)) return { error: "Choose a category" };
+  const sql = await getDb();
+  const [category] = await sql`SELECT 1 FROM categories WHERE id = ${parsed.data.category_id}`;
+  if (!category) return { error: "Choose a category" };
 
-  const existing = id ? getDish(id) : null;
+  const existing = id ? await getDish(id) : null;
   if (id && !existing) return { error: "Dish not found" };
 
   let imageUrl = existing?.image_url ?? null;
@@ -138,29 +146,31 @@ export async function saveDish(_prev: ActionState, formData: FormData): Promise<
   }
 
   const d = parsed.data;
-  const dishId = db.transaction(() => {
+  const dishId = await sql.begin(async (tx) => {
     let dishId = id;
     if (dishId) {
-      db.prepare(
-        `UPDATE dishes SET name=?, description=?, category_id=?, sort_order=?, is_available=?, is_featured=?, image_url=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
-      ).run(d.name, d.description, d.category_id, d.sort_order, d.is_available ? 1 : 0, d.is_featured ? 1 : 0, imageUrl, dishId);
+      await tx`
+        UPDATE dishes SET name=${d.name}, description=${d.description}, category_id=${d.category_id}, sort_order=${d.sort_order},
+          is_available=${d.is_available ? 1 : 0}, is_featured=${d.is_featured ? 1 : 0}, image_url=${imageUrl}, updated_at=${now()}
+        WHERE id=${dishId}`;
     } else {
-      dishId = db
-        .prepare(`INSERT INTO dishes (name, description, category_id, sort_order, is_available, is_featured, image_url) VALUES (?,?,?,?,?,?,?)`)
-        .run(d.name, d.description, d.category_id, d.sort_order, d.is_available ? 1 : 0, d.is_featured ? 1 : 0, imageUrl).lastInsertRowid as number;
+      [{ id: dishId }] = await tx<{ id: number }[]>`
+        INSERT INTO dishes (name, description, category_id, sort_order, is_available, is_featured, image_url)
+        VALUES (${d.name}, ${d.description}, ${d.category_id}, ${d.sort_order}, ${d.is_available ? 1 : 0}, ${d.is_featured ? 1 : 0}, ${imageUrl})
+        RETURNING id`;
     }
     const keep = priced.filter((v) => v.id).map((v) => v.id!);
     const existingIds = (existing?.variants ?? []).map((v) => v.id);
-    for (const vid of existingIds) if (!keep.includes(vid)) db.prepare("DELETE FROM variants WHERE id = ? AND dish_id = ?").run(vid, dishId);
-    priced.forEach((v, i) => {
+    for (const vid of existingIds) if (!keep.includes(vid)) await tx`DELETE FROM variants WHERE id = ${vid} AND dish_id = ${dishId!}`;
+    for (const [i, v] of priced.entries()) {
       if (v.id && existingIds.includes(v.id)) {
-        db.prepare("UPDATE variants SET label=?, price_pence=?, is_active=?, sort_order=? WHERE id=? AND dish_id=?").run(v.label, v.price_pence, v.is_active ? 1 : 0, i, v.id, dishId);
+        await tx`UPDATE variants SET label=${v.label}, price_pence=${v.price_pence}, is_active=${v.is_active ? 1 : 0}, sort_order=${i} WHERE id=${v.id} AND dish_id=${dishId!}`;
       } else {
-        db.prepare("INSERT INTO variants (dish_id, label, price_pence, is_active, sort_order) VALUES (?,?,?,?,?)").run(dishId, v.label, v.price_pence, v.is_active ? 1 : 0, i);
+        await tx`INSERT INTO variants (dish_id, label, price_pence, is_active, sort_order) VALUES (${dishId!}, ${v.label}, ${v.price_pence}, ${v.is_active ? 1 : 0}, ${i})`;
       }
-    });
+    }
     return dishId!;
-  })();
+  });
 
   revalidatePath("/", "layout");
   if (!id) redirect(`/admin/menu/${dishId}?saved=1`);
@@ -171,16 +181,18 @@ export async function toggleDish(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id"));
   const field = formData.get("field") === "is_featured" ? "is_featured" : "is_available";
-  db.prepare(`UPDATE dishes SET ${field} = 1 - ${field}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(id);
+  const sql = await getDb();
+  await sql`UPDATE dishes SET ${sql(field)} = 1 - ${sql(field)}, updated_at = ${now()} WHERE id = ${id}`;
   revalidatePath("/", "layout");
 }
 
 export async function deleteDish(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id"));
-  const dish = getDish(id);
+  const dish = await getDish(id);
   if (dish) {
-    db.prepare("DELETE FROM dishes WHERE id = ?").run(id);
+    const sql = await getDb();
+    await sql`DELETE FROM dishes WHERE id = ${id}`;
     await deleteImage(dish.image_url);
   }
   revalidatePath("/", "layout");
@@ -197,11 +209,11 @@ export async function bulkUpdatePrices(_prev: ActionState, formData: FormData): 
     if (p === null) return { error: `Invalid price “${v}”. Use numbers like 17 or 2.10.` };
     updates.push([Number(k.slice(6)), p]);
   }
-  const stmt = db.prepare("UPDATE variants SET price_pence = ? WHERE id = ? AND price_pence != ?");
+  const sql = await getDb();
   let changed = 0;
-  db.transaction(() => {
-    for (const [id, p] of updates) changed += stmt.run(p, id, p).changes;
-  })();
+  await sql.begin(async (tx) => {
+    for (const [id, p] of updates) changed += (await tx`UPDATE variants SET price_pence = ${p} WHERE id = ${id} AND price_pence != ${p}`).count;
+  });
   revalidatePath("/", "layout");
   return { ok: changed ? `Updated ${changed} price${changed === 1 ? "" : "s"}` : "No prices changed" };
 }
@@ -216,14 +228,16 @@ export async function saveExtra(formData: FormData) {
   const price = priceRaw === "" ? null : parsePounds(priceRaw);
   const available = formData.get("is_available") === "on" ? 1 : 0;
   if (!name || (priceRaw !== "" && price === null)) return;
-  if (id) db.prepare("UPDATE extras SET name=?, price_pence=?, is_available=? WHERE id=?").run(name, price, available, id);
-  else db.prepare("INSERT INTO extras (name, price_pence, is_available, sort_order) VALUES (?,?,?, (SELECT COALESCE(MAX(sort_order),0)+1 FROM extras))").run(name, price, available);
+  const sql = await getDb();
+  if (id) await sql`UPDATE extras SET name=${name}, price_pence=${price}, is_available=${available} WHERE id=${id}`;
+  else await sql`INSERT INTO extras (name, price_pence, is_available, sort_order) VALUES (${name}, ${price}, ${available}, (SELECT COALESCE(MAX(sort_order),0)+1 FROM extras))`;
   revalidatePath("/", "layout");
 }
 
 export async function deleteExtra(formData: FormData) {
   await requireAdmin();
-  db.prepare("DELETE FROM extras WHERE id = ?").run(Number(formData.get("id")));
+  const sql = await getDb();
+  await sql`DELETE FROM extras WHERE id = ${Number(formData.get("id"))}`;
   revalidatePath("/", "layout");
 }
 
@@ -241,17 +255,19 @@ export async function saveCategory(formData: FormData) {
   const sort = Number(formData.get("sort_order")) || 0;
   if (!name) return;
   let slug = slugify(name);
-  const clash = db.prepare("SELECT id FROM categories WHERE slug = ?").get(slug) as { id: number } | undefined;
+  const sql = await getDb();
+  const [clash] = await sql<{ id: number }[]>`SELECT id FROM categories WHERE slug = ${slug}`;
   if (clash && clash.id !== id) slug = `${slug}-${Date.now().toString(36)}`;
-  if (id) db.prepare("UPDATE categories SET name=?, slug=?, description=?, sort_order=? WHERE id=?").run(name, slug, description, sort, id);
-  else db.prepare("INSERT INTO categories (name, slug, description, sort_order) VALUES (?,?,?,?)").run(name, slug, description, sort);
+  if (id) await sql`UPDATE categories SET name=${name}, slug=${slug}, description=${description}, sort_order=${sort} WHERE id=${id}`;
+  else await sql`INSERT INTO categories (name, slug, description, sort_order) VALUES (${name}, ${slug}, ${description}, ${sort})`;
   revalidatePath("/", "layout");
 }
 
 export async function deleteCategory(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id"));
-  const { n } = db.prepare("SELECT COUNT(*) n FROM dishes WHERE category_id = ?").get(id) as { n: number };
-  if (n === 0) db.prepare("DELETE FROM categories WHERE id = ?").run(id);
+  const sql = await getDb();
+  const [{ n }] = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM dishes WHERE category_id = ${id}`;
+  if (n === 0) await sql`DELETE FROM categories WHERE id = ${id}`;
   revalidatePath("/", "layout");
 }

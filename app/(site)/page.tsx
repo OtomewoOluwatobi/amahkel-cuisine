@@ -8,9 +8,9 @@ import { getCategories, getFeaturedDishes } from "@/lib/queries";
 import { waMeLink } from "@/lib/whatsapp-link";
 import { SITE } from "@/lib/site";
 
-export default function HomePage() {
-  const featured = getFeaturedDishes(8);
-  const categories = getCategories();
+export default async function HomePage() {
+  const featured = await getFeaturedDishes(8);
+  const categories = await getCategories();
 
   return (
     <>

@@ -2,7 +2,7 @@
 
 *…love at first bite*
 
-An ordering website for Amahkel Cuisine, a Nigerian food business in Leicester. It's built with **Next.js 16 (App Router)**, **SQLite** (`better-sqlite3`) and **Tailwind CSS 4**.
+An ordering website for Amahkel Cuisine, a Nigerian food business in Leicester. It's built with **Next.js 16 (App Router)**, **PostgreSQL** (`postgres`) and **Tailwind CSS 4**.
 
 - **Customers** don't need an account. They browse the menu, pick a single portion or a 2L / 3L / 4L tray, add extras and check out with their name, UK mobile, email and UK address. They also pick a delivery or pick-up date at least 48 hours ahead.
 - **The admin** gets a **WhatsApp message** for every new order, through the Meta WhatsApp Cloud API or Twilio. There's also a wa.me link that works without either.
@@ -20,7 +20,7 @@ cp .env.example .env.local      # then edit .env.local (at least ADMIN_PASSWORD 
 npm run dev                     # http://localhost:3000
 ```
 
-The SQLite database is created automatically at `data/amahkel.db` on first run. It's seeded with the full menu from the price lists: 51 dishes, single-portion and tray prices, and the 5 extras.
+Set `DATABASE_URL` to a Postgres connection string (a free Neon, Supabase or Vercel Postgres database works). The tables are created automatically on first run. They're seeded with the full menu from the price lists: 51 dishes, single-portion and tray prices, and the 5 extras.
 
 Production:
 
@@ -46,7 +46,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `ADMIN_PASSWORD` | **yes** | Password for `/admin`. The admin area stays locked until it's set. |
 | `ADMIN_SESSION_SECRET` | **yes** | Random string, 16 characters or more (64 hex recommended). Signs the admin session cookie. |
 | `NEXT_PUBLIC_SITE_URL` | recommended | Public URL, e.g. `https://amahkelcuisine.co.uk`. Used for the admin link in WhatsApp alerts and for social previews. |
-| `DATABASE_PATH` | no | SQLite file path. Default `./data/amahkel.db`. Uploaded dish photos go in an `uploads/` folder next to it. |
+| `DATABASE_URL` | **yes** | Postgres connection string. Uploaded dish photos are stored in the same database. |
 | `ADMIN_WHATSAPP_NUMBER` | no | Number that receives order alerts and wa.me messages. Default `447312159269`. |
 | `WHATSAPP_PROVIDER` | no | `meta`, `twilio` or `none` (default). |
 | `WHATSAPP_CLOUD_TOKEN` | for `meta` | Permanent access token (System User token) from Meta Business. |
@@ -134,7 +134,7 @@ app/
   api/uploads/[file] serves uploaded dish photos
 components/          UI (cart, checkout form, dish cards, admin widgets)
 lib/
-  db.ts              SQLite connection, schema, auto-seed
+  db.ts              Postgres connection, schema, auto-seed
   seed-data.ts       menu from the price lists (edit before first run to change the seed)
   queries.ts         menu + order queries, createOrder
   validation.ts      zod checkout schema, UK postcode/mobile validation
@@ -148,10 +148,10 @@ public/images/       logo and food photos from the flyer
 
 ## Deploying
 
-SQLite needs a **persistent, writable disk**, so deploy to a VPS or a host with volumes, for example Railway, Render (with a disk), Fly.io or a DigitalOcean droplet. Serverless platforms like Vercel won't work, because their filesystem is wiped between requests.
+Data and photos live in Postgres, so the site runs on serverless hosts such as Vercel as well as on a VPS. For a pooled host like Neon, use the pooled connection string.
 
 1. `npm ci && npm run build`
-2. Set the environment variables, with `DATABASE_PATH` on the persistent volume, e.g. `/data/amahkel.db`.
+2. Set the environment variables, including `DATABASE_URL`.
 3. `npm start` behind HTTPS (the admin cookie is `secure` in production).
 4. Back up the `.db` file and the `uploads/` folder regularly.
 

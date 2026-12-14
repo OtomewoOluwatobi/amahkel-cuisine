@@ -5,9 +5,9 @@ import { formatDate, slotLabel } from "@/lib/dates";
 import { formatGBP } from "@/lib/money";
 import { getDashboardStats, listOrders } from "@/lib/queries";
 
-export default function Dashboard() {
-  const s = getDashboardStats();
-  const recent = listOrders({ limit: 8 }).rows;
+export default async function Dashboard() {
+  const s = await getDashboardStats();
+  const recent = (await listOrders({ limit: 8 })).rows;
   const cards = [
     { label: "Awaiting payment", value: s.awaitingPayment, href: "/admin/orders?status=pending_payment", accent: "bg-amber-50 text-amber-800" },
     { label: "In progress", value: s.active, href: "/admin/orders?status=active", accent: "bg-sky-50 text-sky-800" },

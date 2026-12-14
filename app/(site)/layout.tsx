@@ -4,8 +4,8 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { CartToast } from "@/components/cart/CartToast";
 import { getCatalog } from "@/lib/queries";
 
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
-  const catalog = getCatalog();
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const catalog = await getCatalog();
   return (
     <CartProvider catalog={catalog}>
       <div className="flex min-h-dvh flex-col">

@@ -1,6 +1,12 @@
-// Deletes the SQLite database so it is re-created and re-seeded from lib/seed-data.ts on next start.
-import fs from "node:fs";
-import path from "node:path";
-const file = path.resolve(process.env.DATABASE_PATH || "./data/amahkel.db");
-for (const f of [file, `${file}-wal`, `${file}-shm`]) if (fs.existsSync(f)) fs.rmSync(f);
-console.log(`Removed ${file}. It will be re-seeded with the menu on next start.`);
+// Drops every table so the schema is re-created and the menu re-seeded from lib/seed-data.ts on next start.
+// Usage: node --env-file=.env.local scripts/reset-db.mjs
+import postgres from "postgres";
+
+if (!process.env.DATABASE_URL) {
+  console.error("DATABASE_URL is not set.");
+  process.exit(1);
+}
+const sql = postgres(process.env.DATABASE_URL, { max: 1, prepare: false, onnotice: () => {} });
+await sql.unsafe("DROP TABLE IF EXISTS uploads, order_events, order_extras, order_items, orders, variants, extras, dishes, categories CASCADE");
+await sql.end();
+console.log("Dropped all tables. They will be re-created and re-seeded with the menu on next start.");

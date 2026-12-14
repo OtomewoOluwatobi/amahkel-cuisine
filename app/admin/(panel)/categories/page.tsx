@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { deleteCategory, saveCategory } from "@/app/admin/actions";
 import { SubmitButton } from "@/components/admin/SubmitButton";
-import { db } from "@/lib/db";
-import { getCategories } from "@/lib/queries";
+import { getCategories, getDishCountsByCategory } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Categories" };
 
-export default function CategoriesPage() {
-  const cats = getCategories();
-  const counts = new Map((db.prepare("SELECT category_id, COUNT(*) n FROM dishes GROUP BY category_id").all() as { category_id: number; n: number }[]).map((r) => [r.category_id, r.n]));
+export default async function CategoriesPage() {
+  const cats = await getCategories();
+  const counts = await getDishCountsByCategory();
   return (
     <>
       <h1 className="text-2xl font-semibold text-brand-900">Categories</h1>

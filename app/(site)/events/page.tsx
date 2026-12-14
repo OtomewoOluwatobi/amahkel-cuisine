@@ -34,8 +34,8 @@ function TrayArt({ level }: { level: 1 | 2 | 3 }) {
   );
 }
 
-export default function EventsPage() {
-  const categories: TrayCategory[] = getPublicMenu()
+export default async function EventsPage() {
+  const categories: TrayCategory[] = (await getPublicMenu())
     .map((c) => ({
       id: c.id,
       name: c.name,

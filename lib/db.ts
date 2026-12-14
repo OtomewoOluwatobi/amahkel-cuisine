@@ -1,13 +1,12 @@
-import Database from "better-sqlite3";
-import fs from "node:fs";
-import path from "node:path";
+import postgres from "postgres";
 import { SEED_EXTRAS, SEED_MENU, SINGLE_LABEL, TRAY_LABELS } from "./seed-data";
 
-const DB_PATH = path.resolve(/*turbopackIgnore: true*/ process.env.DATABASE_PATH || "./data/amahkel.db");
+export type Sql = postgres.Sql;
+type Tx = postgres.TransactionSql;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS categories (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
   description TEXT NOT NULL DEFAULT '',
@@ -15,7 +14,7 @@ CREATE TABLE IF NOT EXISTS categories (
 );
 
 CREATE TABLE IF NOT EXISTS dishes (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
@@ -23,13 +22,13 @@ CREATE TABLE IF NOT EXISTS dishes (
   is_available INTEGER NOT NULL DEFAULT 1,
   is_featured INTEGER NOT NULL DEFAULT 0,
   sort_order INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS'),
+  updated_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS')
 );
 CREATE INDEX IF NOT EXISTS idx_dishes_category ON dishes(category_id);
 
 CREATE TABLE IF NOT EXISTS variants (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   dish_id INTEGER NOT NULL REFERENCES dishes(id) ON DELETE CASCADE,
   label TEXT NOT NULL,
   price_pence INTEGER NOT NULL CHECK (price_pence >= 0),
@@ -39,7 +38,7 @@ CREATE TABLE IF NOT EXISTS variants (
 CREATE INDEX IF NOT EXISTS idx_variants_dish ON variants(dish_id);
 
 CREATE TABLE IF NOT EXISTS extras (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   price_pence INTEGER,
   is_available INTEGER NOT NULL DEFAULT 1,
@@ -47,7 +46,7 @@ CREATE TABLE IF NOT EXISTS extras (
 );
 
 CREATE TABLE IF NOT EXISTS orders (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   ref TEXT NOT NULL UNIQUE,
   view_token TEXT NOT NULL,
   customer_name TEXT NOT NULL,
@@ -68,14 +67,14 @@ CREATE TABLE IF NOT EXISTS orders (
   admin_note TEXT NOT NULL DEFAULT '',
   notify_status TEXT NOT NULL DEFAULT 'pending',
   notify_detail TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS'),
+  updated_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS')
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
 
 CREATE TABLE IF NOT EXISTS order_items (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   dish_id INTEGER,
   variant_id INTEGER,
@@ -88,7 +87,7 @@ CREATE TABLE IF NOT EXISTS order_items (
 CREATE INDEX IF NOT EXISTS idx_items_order ON order_items(order_id);
 
 CREATE TABLE IF NOT EXISTS order_extras (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   extra_id INTEGER,
   name TEXT NOT NULL,
@@ -97,48 +96,73 @@ CREATE TABLE IF NOT EXISTS order_extras (
 );
 
 CREATE TABLE IF NOT EXISTS order_events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   status TEXT NOT NULL,
   note TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS')
+);
+
+CREATE TABLE IF NOT EXISTS uploads (
+  name TEXT PRIMARY KEY,
+  mime TEXT NOT NULL,
+  data BYTEA NOT NULL
 );
 `;
 
-function seed(db: Database.Database) {
-  const insCat = db.prepare("INSERT INTO categories (name, slug, description, sort_order) VALUES (?, ?, ?, ?)");
-  const insDish = db.prepare(
-    "INSERT INTO dishes (category_id, name, description, is_featured, sort_order) VALUES (?, ?, ?, ?, ?)",
-  );
-  const insVar = db.prepare("INSERT INTO variants (dish_id, label, price_pence, sort_order) VALUES (?, ?, ?, ?)");
-  const insExtra = db.prepare("INSERT INTO extras (name, price_pence, sort_order) VALUES (?, NULL, ?)");
+async function seed(tx: Tx) {
   const pence = (p: number) => Math.round(p * 100);
+  for (const [ci, cat] of SEED_MENU.entries()) {
+    const [{ id: catId }] = await tx`
+      INSERT INTO categories (name, slug, description, sort_order) VALUES (${cat.name}, ${cat.slug}, ${cat.description}, ${ci}) RETURNING id`;
+    for (const [di, d] of cat.dishes.entries()) {
+      const [{ id: dishId }] = await tx`
+        INSERT INTO dishes (category_id, name, description, is_featured, sort_order)
+        VALUES (${catId}, ${d.name}, ${d.description}, ${d.featured ? 1 : 0}, ${di}) RETURNING id`;
+      let vi = 0;
+      if (d.single !== undefined) {
+        await tx`INSERT INTO variants (dish_id, label, price_pence, sort_order) VALUES (${dishId}, ${SINGLE_LABEL}, ${pence(d.single)}, ${vi++})`;
+      }
+      for (const [ti, price] of (d.trays ?? []).entries()) {
+        await tx`INSERT INTO variants (dish_id, label, price_pence, sort_order) VALUES (${dishId}, ${TRAY_LABELS[ti]}, ${pence(price)}, ${vi++})`;
+      }
+    }
+  }
+  for (const [i, name] of SEED_EXTRAS.entries()) {
+    await tx`INSERT INTO extras (name, price_pence, sort_order) VALUES (${name}, NULL, ${i})`;
+  }
+}
 
-  db.transaction(() => {
-    SEED_MENU.forEach((cat, ci) => {
-      const catId = insCat.run(cat.name, cat.slug, cat.description, ci).lastInsertRowid as number;
-      cat.dishes.forEach((d, di) => {
-        const dishId = insDish.run(catId, d.name, d.description, d.featured ? 1 : 0, di).lastInsertRowid as number;
-        let vi = 0;
-        if (d.single !== undefined) insVar.run(dishId, SINGLE_LABEL, pence(d.single), vi++);
-        d.trays?.forEach((price, ti) => insVar.run(dishId, TRAY_LABELS[ti], pence(price), vi++));
-      });
+async function open(): Promise<Sql> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is not set. Add your Postgres connection string to the environment.");
+  const sql = postgres(url, {
+    // One connection per serverless instance; pooled hosts (e.g. Neon/pgbouncer) also need unnamed statements.
+    max: process.env.VERCEL ? 1 : 10,
+    prepare: false,
+    idle_timeout: 20,
+    onnotice: () => {},
+  });
+  // The advisory lock stops concurrent cold starts from creating the schema or seeding twice.
+  await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(727401)`;
+    await tx.unsafe(SCHEMA);
+    const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM categories`;
+    if (n === 0) await seed(tx);
+  });
+  return sql;
+}
+
+const g = globalThis as unknown as { __amahkelDb?: Promise<Sql> };
+
+/** Shared Postgres client. The schema is created and the menu seeded on first use. */
+export function getDb(): Promise<Sql> {
+  if (!g.__amahkelDb) {
+    g.__amahkelDb = open().catch((err) => {
+      g.__amahkelDb = undefined;
+      throw err;
     });
-    SEED_EXTRAS.forEach((name, i) => insExtra.run(name, i));
-  })();
+  }
+  return g.__amahkelDb;
 }
 
-function open() {
-  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  const db = new Database(DB_PATH);
-  db.pragma("journal_mode = WAL");
-  db.pragma("foreign_keys = ON");
-  db.pragma("busy_timeout = 5000");
-  db.exec(SCHEMA);
-  const { n } = db.prepare("SELECT COUNT(*) AS n FROM categories").get() as { n: number };
-  if (n === 0) seed(db);
-  return db;
-}
-
-const g = globalThis as unknown as { __amahkelDb?: Database.Database };
-export const db: Database.Database = g.__amahkelDb ?? (g.__amahkelDb = open());

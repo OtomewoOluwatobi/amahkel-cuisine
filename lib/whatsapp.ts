@@ -143,7 +143,7 @@ export async function notifyAdminOfOrder(order: FullOrder): Promise<SendResult> 
     result = { ok: false, detail: `Send failed: ${err instanceof Error ? err.message : String(err)}` };
   }
   const status = result.ok ? "sent" : provider === "none" || provider === "" ? "disabled" : "failed";
-  setNotifyStatus(order.id, status, result.detail);
+  await setNotifyStatus(order.id, status, result.detail).catch((err) => console.error("[whatsapp] could not save notify status", err));
   if (!result.ok && status === "failed") console.error(`[whatsapp] order ${order.ref}: ${result.detail}`);
   return result;
 }

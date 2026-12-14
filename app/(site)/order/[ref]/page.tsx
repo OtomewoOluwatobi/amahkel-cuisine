@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Your order", robots: { index: false 
 export default async function OrderPage({ params, searchParams }: { params: Promise<{ ref: string }>; searchParams: Promise<{ t?: string; new?: string }> }) {
   const { ref } = await params;
   const { t, new: isNew } = await searchParams;
-  const order = getOrderByRefAndToken(ref, t ?? "");
+  const order = await getOrderByRefAndToken(ref, t ?? "");
   if (!order) notFound();
 
   const bank = bankDetails();

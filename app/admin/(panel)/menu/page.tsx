@@ -9,8 +9,8 @@ export const metadata: Metadata = { title: "Menu & prices" };
 
 export default async function AdminMenu({ searchParams }: { searchParams: Promise<{ cat?: string }> }) {
   const { cat } = await searchParams;
-  const categories = getCategories();
-  const all = getAllDishesAdmin();
+  const categories = await getCategories();
+  const all = await getAllDishesAdmin();
   const dishes = cat ? all.filter((d) => String(d.category_id) === cat) : all;
 
   return (

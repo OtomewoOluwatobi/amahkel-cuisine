@@ -16,7 +16,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const status = sp.status ?? "all";
   const q = sp.q?.trim() ?? "";
   const page = Math.max(1, Number(sp.page) || 1);
-  const { rows, total } = listOrders({ status, q, limit: PAGE, offset: (page - 1) * PAGE });
+  const { rows, total } = await listOrders({ status, q, limit: PAGE, offset: (page - 1) * PAGE });
   const pages = Math.max(1, Math.ceil(total / PAGE));
   const qs = (p: Record<string, string | number>) => {
     const u = new URLSearchParams({ status, ...(q ? { q } : {}), ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) });

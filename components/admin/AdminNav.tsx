@@ -19,7 +19,7 @@ const LINKS = [
   { href: "/admin/settings", label: "Settings", Icon: IconSettings },
 ];
 
-export function AdminNav({ pending, siteUrl }: { pending: number; siteUrl: string }) {
+export function AdminNav({ pending }: { pending: number }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
@@ -58,7 +58,7 @@ export function AdminNav({ pending, siteUrl }: { pending: number; siteUrl: strin
         </ul>
 
         <div className="mt-6 space-y-1 border-t border-white/10 pt-4 lg:mt-auto lg:mb-3">
-          <Link href={siteUrl} target="_blank" className="admin-nav-link text-white/70">
+          <Link href="/" target="_blank" className="admin-nav-link text-white/70">
             <IconExternal /> View site
           </Link>
           <form action={logoutAction}>

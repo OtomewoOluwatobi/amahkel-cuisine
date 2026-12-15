@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { formatDate, slotLabel } from "@/lib/dates";
 import { formatGBP } from "@/lib/money";
 import { getOrderByRefAndToken } from "@/lib/queries";
-import { bankDetails, SITE } from "@/lib/site";
+import { bankDetails, whatsappNumber } from "@/lib/site";
 import { formatUkMobile } from "@/lib/validation";
 import { waMeLink } from "@/lib/whatsapp-link";
 
@@ -18,7 +18,8 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const order = await getOrderByRefAndToken(ref, t ?? "");
   if (!order) notFound();
 
-  const bank = bankDetails();
+  const bank = await bankDetails();
+  const waNumber = await whatsappNumber();
   const waText = [
     `Hello Amahkel Cuisine, I've just placed order ${order.ref} on your website.`,
     ``,
@@ -63,7 +64,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             ) : (
               <p className="mt-3 text-sm text-neutral-700">We'll send our payment details on WhatsApp. Please use <strong>{order.ref}</strong> as your payment reference.</p>
             )}
-            <a href={waMeLink(SITE.whatsappNumber, waText)} target="_blank" rel="noopener" className="btn-wa mt-5 w-full py-3 sm:w-auto">
+            <a href={waMeLink(waNumber, waText)} target="_blank" rel="noopener" className="btn-wa mt-5 w-full py-3 sm:w-auto">
               <WhatsAppIcon /> Send my order on WhatsApp
             </a>
             <p className="mt-2 text-xs text-neutral-500">Speeds things up: sends your order summary straight to us.</p>

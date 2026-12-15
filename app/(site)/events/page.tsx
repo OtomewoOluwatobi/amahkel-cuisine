@@ -6,7 +6,7 @@ import { TrayPriceExplorer } from "@/components/events/TrayPriceExplorer";
 import { TRAY_SIZES, type TrayCategory } from "@/lib/trays";
 import { getPublicMenu } from "@/lib/queries";
 import { formatGBP } from "@/lib/money";
-import { SITE } from "@/lib/site";
+import { SITE, whatsappNumber } from "@/lib/site";
 import { waMeLink } from "@/lib/whatsapp-link";
 
 export const metadata: Metadata = { title: "Events & bulk cooking" };
@@ -58,7 +58,7 @@ export default async function EventsPage() {
   });
 
   const enquiry = "Hello Amahkel Cuisine, I'd like a quote for an event.\n\nEvent date: \nNumber of guests: \nLocation (postcode): \nDishes I'm interested in: ";
-  const waHref = waMeLink(SITE.whatsappNumber, enquiry);
+  const waHref = waMeLink(await whatsappNumber(), enquiry);
 
   const stats = [
     { icon: <CalendarIcon />, label: `${SITE.noticeHours}h notice` },

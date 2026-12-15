@@ -12,7 +12,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     <div className="min-h-dvh bg-neutral-50 lg:flex">
       <AdminNav pending={n} />
       <div className="min-w-0 flex-1">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-10">{children}</div>
+        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</div>
       </div>
     </div>
   );

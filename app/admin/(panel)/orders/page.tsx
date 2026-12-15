@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/admin/AutoRefresh";
+import { IconSearch } from "@/components/admin/AdminIcons";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatGBP } from "@/lib/money";
@@ -28,16 +29,22 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     <>
       <AutoRefresh />
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-brand-900">Orders</h1>
+        <div>
+          <h1 className="text-[28px] leading-tight font-semibold text-neutral-900">Orders</h1>
+          <p className="mt-1 text-sm text-neutral-500">{total} {total === 1 ? "order" : "orders"}{q ? ` matching “${q}”` : ""}</p>
+        </div>
         <form className="flex w-full gap-2 sm:w-auto">
           <input type="hidden" name="status" value={status} />
-          <input name="q" defaultValue={q} placeholder="Search ref, name, phone, postcode…" className="input sm:w-72" />
+          <div className="relative flex-1 sm:w-80">
+            <IconSearch className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-neutral-500" />
+            <input name="q" defaultValue={q} placeholder="Search ref, name, phone, postcode" className="input pl-10" />
+          </div>
           <button className="btn-primary">Search</button>
         </form>
       </div>
       <nav className="-mx-1 mt-5 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Filter by status">
         {tabs.map((t) => (
-          <Link key={t.value} href={qs({ status: t.value, page: 1 })} className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap ${status === t.value ? "bg-brand-700 text-white" : "bg-white text-neutral-700 ring-1 ring-neutral-200 hover:bg-brand-50"}`}>
+          <Link key={t.value} href={qs({ status: t.value, page: 1 })} aria-current={status === t.value} className="admin-pill">
             {t.label}
           </Link>
         ))}
@@ -65,7 +72,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           {/* Desktop table */}
           <div className="card mt-6 hidden overflow-hidden md:block">
             <table className="w-full text-sm">
-              <thead className="bg-neutral-50 text-left text-xs tracking-wide text-neutral-500 uppercase">
+              <thead className="border-b border-neutral-200 bg-neutral-50 text-left text-xs font-medium text-neutral-500">
                 <tr>
                   <th className="px-4 py-3">Order</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3">For</th>
                   <th className="px-4 py-3 text-right">Total</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">WhatsApp</th>

@@ -6,11 +6,12 @@ import { CalendarIcon, WhatsAppIcon } from "@/components/icons";
 import { FavouritesCarousel } from "@/components/FavouritesCarousel";
 import { getCategories, getFeaturedDishes } from "@/lib/queries";
 import { waMeLink } from "@/lib/whatsapp-link";
-import { SITE } from "@/lib/site";
+import { whatsappNumber } from "@/lib/site";
 
 export default async function HomePage() {
   const featured = await getFeaturedDishes(8);
   const categories = await getCategories();
+  const waNumber = await whatsappNumber();
 
   return (
     <>
@@ -31,7 +32,7 @@ export default async function HomePage() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/menu" className="btn-sun">Browse the menu</Link>
-              <a href={waMeLink(SITE.whatsappNumber, "Hello Amahkel Cuisine, I'd like to make an enquiry.")} target="_blank" rel="noopener" className="btn border border-white/40 text-white hover:bg-white/10">
+              <a href={waMeLink(waNumber, "Hello Amahkel Cuisine, I'd like to make an enquiry.")} target="_blank" rel="noopener" className="btn border border-white/40 text-white hover:bg-white/10">
                 <WhatsAppIcon /> Chat on WhatsApp
               </a>
             </div>

@@ -3,7 +3,7 @@ import { formatDate, slotLabel } from "./dates";
 import { formatGBP } from "./money";
 import type { FullOrder } from "./queries";
 import { setNotifyStatus } from "./queries";
-import { SITE, siteUrl } from "./site";
+import { siteUrl, whatsappNumber } from "./site";
 import { formatUkMobile } from "./validation";
 
 /** Full multi-line order message (used for plain-text sends and wa.me links). */
@@ -133,7 +133,7 @@ async function sendViaTwilio(order: FullOrder, to: string): Promise<SendResult> 
  */
 export async function notifyAdminOfOrder(order: FullOrder): Promise<SendResult> {
   const provider = (process.env.WHATSAPP_PROVIDER || "none").toLowerCase();
-  const to = SITE.whatsappNumber;
+  const to = await whatsappNumber();
   let result: SendResult;
   try {
     if (provider === "meta" || provider === "cloud") result = await sendViaMeta(order, to);

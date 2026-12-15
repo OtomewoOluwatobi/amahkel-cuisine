@@ -1,6 +1,7 @@
 import { CartProvider } from "@/components/cart/CartProvider";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
+import { PageViewTracker } from "@/components/PageViewTracker";
 import { CartToast } from "@/components/cart/CartToast";
 import { getCatalog } from "@/lib/queries";
 
@@ -14,6 +15,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         <SiteFooter />
       </div>
       <CartToast />
+      <PageViewTracker />
     </CartProvider>
   );
 }

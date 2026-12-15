@@ -1,3 +1,5 @@
+import { getSetting, getSettings } from "./settings";
+
 export const SITE = {
   name: "Amahkel Cuisine",
   tagline: "love at first bite",
@@ -12,10 +14,16 @@ export function siteUrl() {
   return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 }
 
-export function bankDetails() {
-  const name = process.env.BANK_ACCOUNT_NAME?.trim();
-  const sortCode = process.env.BANK_SORT_CODE?.trim();
-  const account = process.env.BANK_ACCOUNT_NUMBER?.trim();
+/** WhatsApp number (digits, with country code): saved setting first, then the env default. */
+export async function whatsappNumber() {
+  return (await getSetting("whatsapp_number")) || SITE.whatsappNumber;
+}
+
+export async function bankDetails() {
+  const saved = await getSettings(["bank_name", "bank_sort_code", "bank_account"]);
+  const name = saved.bank_name || process.env.BANK_ACCOUNT_NAME?.trim();
+  const sortCode = saved.bank_sort_code || process.env.BANK_SORT_CODE?.trim();
+  const account = saved.bank_account || process.env.BANK_ACCOUNT_NUMBER?.trim();
   if (!name || !sortCode || !account) return null;
   return { name, sortCode, account };
 }

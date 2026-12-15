@@ -5,11 +5,14 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { checkPassword, clearThrottle, endSession, loginThrottled, requireAdmin, startSession, adminConfigured } from "@/lib/auth";
+import { checkPassword, clearThrottle, hashPassword, endSession, loginThrottled, requireAdmin, startSession, adminConfigured } from "@/lib/auth";
 import { getDish, getOrderById } from "@/lib/queries";
 import { isOrderStatus } from "@/lib/orders-meta";
 import { parsePounds } from "@/lib/money";
 import { deleteImage, saveImage } from "@/lib/uploads";
+import { audit } from "@/lib/audit";
+import { getSetting, setSettings } from "@/lib/settings";
+import { bankDetails, whatsappNumber } from "@/lib/site";
 import { notifyAdminOfOrder } from "@/lib/whatsapp";
 
 /** Current UTC time in the "YYYY-MM-DD HH:MM:SS" format used by the created_at/updated_at columns. */
@@ -24,16 +27,75 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "local";
   if (loginThrottled(ip)) return { error: "Too many attempts. Please wait 15 minutes and try again." };
   const password = String(formData.get("password") ?? "");
-  if (!checkPassword(password)) return { error: "Incorrect password." };
+  if (!(await checkPassword(password))) {
+    await audit({ method: "POST", action: "login_failed", actor: "anonymous", entity: "session", summary: "Failed admin sign-in" });
+    return { error: "Incorrect password." };
+  }
   clearThrottle(ip);
+  await migrateEnvCredentials(password);
   await startSession();
+  await audit({ method: "POST", action: "login", entity: "session", summary: "Admin signed in" });
   const next = String(formData.get("next") ?? "");
   redirect(next.startsWith("/admin") && !next.startsWith("//") ? next : "/admin");
 }
 
+/** First sign-in with the env password moves the admin credentials and contact details into the database. */
+async function migrateEnvCredentials(password: string) {
+  if (await getSetting("admin_password_hash")) return;
+  const [wa, bank] = await Promise.all([whatsappNumber(), bankDetails()]);
+  await setSettings({
+    admin_password_hash: hashPassword(password),
+    whatsapp_number: wa,
+    bank_name: bank?.name ?? "",
+    bank_sort_code: bank?.sortCode ?? "",
+    bank_account: bank?.account ?? "",
+  });
+  await audit({ method: "PUT", action: "migrate_admin_credentials", entity: "settings", summary: "Admin password and contact details moved from environment to database" });
+}
+
 export async function logoutAction() {
+  await audit({ method: "POST", action: "logout", entity: "session", summary: "Admin signed out" });
   await endSession();
   redirect("/admin/login");
+}
+
+// ───────── Settings ─────────
+
+export async function changePasswordAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "local";
+  if (loginThrottled(`pw:${ip}`)) return { error: "Too many attempts. Please wait 15 minutes and try again." };
+  const current = String(formData.get("current") ?? "");
+  const next = String(formData.get("next") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  if (!(await checkPassword(current))) {
+    await audit({ method: "PUT", action: "password_change_failed", entity: "settings", summary: "Wrong current password" });
+    return { error: "Current password is incorrect." };
+  }
+  if (next.length < 10) return { error: "New password must be at least 10 characters." };
+  if (next === current) return { error: "New password must be different from the current one." };
+  if (next !== confirm) return { error: "New passwords don't match." };
+  clearThrottle(`pw:${ip}`);
+  await setSettings({ admin_password_hash: hashPassword(next) });
+  await audit({ method: "PUT", action: "password_change", entity: "settings", summary: "Admin password changed" });
+  return { ok: "Password changed. Use it next time you sign in." };
+}
+
+export async function saveBusinessSettingsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const whatsapp = String(formData.get("whatsapp") ?? "").replace(/\D/g, "");
+  if (whatsapp && (whatsapp.length < 10 || whatsapp.length > 15)) return { error: "Enter the WhatsApp number with country code, e.g. 447312159269." };
+  const bankName = String(formData.get("bank_name") ?? "").trim();
+  const sortCode = String(formData.get("bank_sort_code") ?? "").trim();
+  const account = String(formData.get("bank_account") ?? "").replace(/\s/g, "");
+  const anyBank = bankName || sortCode || account;
+  if (anyBank && !(bankName && sortCode && account)) return { error: "Fill in all three bank fields, or clear them all." };
+  if (sortCode && !/^\d{2}-?\d{2}-?\d{2}$/.test(sortCode)) return { error: "Sort code should look like 12-34-56." };
+  if (account && !/^\d{6,10}$/.test(account)) return { error: "Account number should be 6–10 digits." };
+  await audit({ method: "PUT", action: "settings_update", entity: "settings", summary: "Business details updated", data: { whatsapp, bankName, sortCode, accountLast4: account.slice(-4) } });
+  await setSettings({ whatsapp_number: whatsapp, bank_name: bankName, bank_sort_code: sortCode, bank_account: account });
+  revalidatePath("/", "layout");
+  return { ok: "Settings saved." };
 }
 
 // ───────── Orders ─────────
@@ -51,6 +113,7 @@ export async function updateOrderStatus(formData: FormData) {
     await tx`UPDATE orders SET status = ${status}, updated_at = ${now()} WHERE id = ${id}`;
     if (current.status !== status || note) await tx`INSERT INTO order_events (order_id, status, note) VALUES (${id}, ${status}, ${note})`;
   });
+  await audit({ method: "PUT", action: "order_status", entity: "order", entityId: id, summary: `Order status ${current.status} → ${status}`, data: { from: current.status, to: status, note } });
   revalidatePath("/admin", "layout");
 }
 
@@ -60,13 +123,17 @@ export async function saveAdminNote(formData: FormData) {
   const note = String(formData.get("adminNote") ?? "").slice(0, 2000);
   const sql = await getDb();
   await sql`UPDATE orders SET admin_note = ${note}, updated_at = ${now()} WHERE id = ${id}`;
+  await audit({ method: "PUT", action: "order_note", entity: "order", entityId: id, summary: "Admin note updated", data: { length: note.length } });
   revalidatePath(`/admin/orders/${id}`);
 }
 
 export async function resendNotification(formData: FormData) {
   await requireAdmin();
   const order = await getOrderById(Number(formData.get("orderId")));
-  if (order) await notifyAdminOfOrder(order);
+  if (order) {
+    const result = await notifyAdminOfOrder(order);
+    await audit({ method: "POST", action: "order_notify", entity: "order", entityId: order.id, summary: "Order notification resent", data: { ok: result.ok } });
+  }
   revalidatePath(`/admin/orders/${order?.id}`);
 }
 
@@ -74,7 +141,9 @@ export async function deleteOrder(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("orderId"));
   const sql = await getDb();
+  const [gone] = await sql<{ ref: string; status: string; subtotal_pence: number; customer_name: string }[]>`SELECT ref, status, subtotal_pence, customer_name FROM orders WHERE id = ${id}`;
   await sql`DELETE FROM orders WHERE id = ${id}`;
+  await audit({ method: "DELETE", action: "order_delete", entity: "order", entityId: id, summary: `Deleted order ${gone?.ref ?? id}`, data: { ...gone } });
   revalidatePath("/admin", "layout");
   redirect("/admin/orders");
 }
@@ -172,6 +241,12 @@ export async function saveDish(_prev: ActionState, formData: FormData): Promise<
     return dishId!;
   });
 
+  await audit({
+    method: id ? "PUT" : "POST", action: id ? "dish_update" : "dish_create", entity: "dish", entityId: dishId,
+    summary: `${id ? "Updated" : "Created"} dish “${d.name}”`,
+    data: { before: existing && { name: existing.name, available: !!existing.is_available, featured: !!existing.is_featured, prices: existing.variants.map((v) => `${v.label}:${v.price_pence}`) },
+      after: { name: d.name, category_id: d.category_id, available: d.is_available, featured: d.is_featured, prices: priced.map((v) => `${v.label}:${v.price_pence}`) } },
+  });
   revalidatePath("/", "layout");
   if (!id) redirect(`/admin/menu/${dishId}?saved=1`);
   return { ok: "Saved" };
@@ -182,7 +257,8 @@ export async function toggleDish(formData: FormData) {
   const id = Number(formData.get("id"));
   const field = formData.get("field") === "is_featured" ? "is_featured" : "is_available";
   const sql = await getDb();
-  await sql`UPDATE dishes SET ${sql(field)} = 1 - ${sql(field)}, updated_at = ${now()} WHERE id = ${id}`;
+  const [row] = await sql<{ name: string; v: number }[]>`UPDATE dishes SET ${sql(field)} = 1 - ${sql(field)}, updated_at = ${now()} WHERE id = ${id} RETURNING name, ${sql(field)} AS v`;
+  if (row) await audit({ method: "PUT", action: "dish_toggle", entity: "dish", entityId: id, summary: `${row.name}: ${field === "is_featured" ? "featured" : "on menu"} → ${row.v ? "yes" : "no"}`, data: { field, value: !!row.v } });
   revalidatePath("/", "layout");
 }
 
@@ -194,6 +270,7 @@ export async function deleteDish(formData: FormData) {
     const sql = await getDb();
     await sql`DELETE FROM dishes WHERE id = ${id}`;
     await deleteImage(dish.image_url);
+    await audit({ method: "DELETE", action: "dish_delete", entity: "dish", entityId: id, summary: `Deleted dish “${dish.name}”`, data: { name: dish.name, prices: dish.variants.map((v) => `${v.label}:${v.price_pence}`) } });
   }
   revalidatePath("/", "layout");
   redirect("/admin/menu");
@@ -211,9 +288,16 @@ export async function bulkUpdatePrices(_prev: ActionState, formData: FormData): 
   }
   const sql = await getDb();
   let changed = 0;
+  const changes: { variant: number; from: number; to: number }[] = [];
   await sql.begin(async (tx) => {
-    for (const [id, p] of updates) changed += (await tx`UPDATE variants SET price_pence = ${p} WHERE id = ${id} AND price_pence != ${p}`).count;
+    for (const [id, p] of updates) {
+      const rows = await tx<{ old: number }[]>`
+        UPDATE variants v SET price_pence = ${p} FROM (SELECT id, price_pence AS old FROM variants WHERE id = ${id}) o
+        WHERE v.id = o.id AND v.price_pence != ${p} RETURNING o.old`;
+      if (rows.length) { changed++; changes.push({ variant: id, from: rows[0].old, to: p }); }
+    }
   });
+  if (changed) await audit({ method: "PUT", action: "prices_bulk_update", entity: "variant", summary: `Updated ${changed} price${changed === 1 ? "" : "s"}`, data: { changes } });
   revalidatePath("/", "layout");
   return { ok: changed ? `Updated ${changed} price${changed === 1 ? "" : "s"}` : "No prices changed" };
 }
@@ -229,15 +313,19 @@ export async function saveExtra(formData: FormData) {
   const available = formData.get("is_available") === "on" ? 1 : 0;
   if (!name || (priceRaw !== "" && price === null)) return;
   const sql = await getDb();
+  let extraId = id;
   if (id) await sql`UPDATE extras SET name=${name}, price_pence=${price}, is_available=${available} WHERE id=${id}`;
-  else await sql`INSERT INTO extras (name, price_pence, is_available, sort_order) VALUES (${name}, ${price}, ${available}, (SELECT COALESCE(MAX(sort_order),0)+1 FROM extras))`;
+  else [{ id: extraId }] = await sql<{ id: number }[]>`INSERT INTO extras (name, price_pence, is_available, sort_order) VALUES (${name}, ${price}, ${available}, (SELECT COALESCE(MAX(sort_order),0)+1 FROM extras)) RETURNING id`;
+  await audit({ method: id ? "PUT" : "POST", action: id ? "extra_update" : "extra_create", entity: "extra", entityId: extraId, summary: `${id ? "Updated" : "Created"} extra “${name}”`, data: { name, price_pence: price, available: !!available } });
   revalidatePath("/", "layout");
 }
 
 export async function deleteExtra(formData: FormData) {
   await requireAdmin();
   const sql = await getDb();
-  await sql`DELETE FROM extras WHERE id = ${Number(formData.get("id"))}`;
+  const id = Number(formData.get("id"));
+  const [gone] = await sql<{ name: string; price_pence: number | null }[]>`DELETE FROM extras WHERE id = ${id} RETURNING name, price_pence`;
+  if (gone) await audit({ method: "DELETE", action: "extra_delete", entity: "extra", entityId: id, summary: `Deleted extra “${gone.name}”`, data: { ...gone } });
   revalidatePath("/", "layout");
 }
 
@@ -258,8 +346,10 @@ export async function saveCategory(formData: FormData) {
   const sql = await getDb();
   const [clash] = await sql<{ id: number }[]>`SELECT id FROM categories WHERE slug = ${slug}`;
   if (clash && clash.id !== id) slug = `${slug}-${Date.now().toString(36)}`;
+  let catId = id;
   if (id) await sql`UPDATE categories SET name=${name}, slug=${slug}, description=${description}, sort_order=${sort} WHERE id=${id}`;
-  else await sql`INSERT INTO categories (name, slug, description, sort_order) VALUES (${name}, ${slug}, ${description}, ${sort})`;
+  else [{ id: catId }] = await sql<{ id: number }[]>`INSERT INTO categories (name, slug, description, sort_order) VALUES (${name}, ${slug}, ${description}, ${sort}) RETURNING id`;
+  await audit({ method: id ? "PUT" : "POST", action: id ? "category_update" : "category_create", entity: "category", entityId: catId, summary: `${id ? "Updated" : "Created"} category “${name}”`, data: { name, slug, sort_order: sort } });
   revalidatePath("/", "layout");
 }
 
@@ -268,6 +358,9 @@ export async function deleteCategory(formData: FormData) {
   const id = Number(formData.get("id"));
   const sql = await getDb();
   const [{ n }] = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM dishes WHERE category_id = ${id}`;
-  if (n === 0) await sql`DELETE FROM categories WHERE id = ${id}`;
+  if (n === 0) {
+    const [gone] = await sql<{ name: string }[]>`DELETE FROM categories WHERE id = ${id} RETURNING name`;
+    if (gone) await audit({ method: "DELETE", action: "category_delete", entity: "category", entityId: id, summary: `Deleted category “${gone.name}”`, data: { ...gone } });
+  }
   revalidatePath("/", "layout");
 }

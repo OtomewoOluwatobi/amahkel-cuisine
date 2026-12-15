@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { getSetting } from "./settings";
 import { SESSION_COOKIE, verifySessionValue, signSessionValue } from "./session";
 
 const SESSION_HOURS = 12;
@@ -10,12 +11,28 @@ export function adminConfigured() {
   return Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_SESSION_SECRET && process.env.ADMIN_SESSION_SECRET.length >= 16);
 }
 
-export function checkPassword(input: string) {
+const sha = (v: string) => crypto.createHash("sha256").update(v).digest();
+
+export function hashPassword(password: string) {
+  const salt = crypto.randomBytes(16);
+  return `${salt.toString("hex")}:${crypto.scryptSync(password, salt, 64).toString("hex")}`;
+}
+
+function verifyHash(password: string, stored: string) {
+  const [salt, hash] = stored.split(":");
+  if (!salt || !hash) return false;
+  const expected = Buffer.from(hash, "hex");
+  const actual = crypto.scryptSync(password, Buffer.from(salt, "hex"), expected.length);
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+/** Checks the password saved from the settings page, falling back to ADMIN_PASSWORD. */
+export async function checkPassword(input: string) {
+  const stored = await getSetting("admin_password_hash");
+  if (stored) return verifyHash(input, stored);
   const expected = process.env.ADMIN_PASSWORD;
   if (!expected) return false;
-  const a = crypto.createHash("sha256").update(input).digest();
-  const b = crypto.createHash("sha256").update(expected).digest();
-  return crypto.timingSafeEqual(a, b);
+  return crypto.timingSafeEqual(sha(input), sha(expected));
 }
 
 export async function startSession() {

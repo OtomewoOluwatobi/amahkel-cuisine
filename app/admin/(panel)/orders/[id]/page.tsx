@@ -13,7 +13,7 @@ import { getOrderById } from "@/lib/queries";
 import { formatUkMobile } from "@/lib/validation";
 import { buildOrderMessage } from "@/lib/whatsapp";
 import { waMeLink } from "@/lib/whatsapp-link";
-import { SITE } from "@/lib/site";
+import { whatsappNumber } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -149,7 +149,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                 <input type="hidden" name="orderId" value={order.id} />
                 <SubmitButton className="btn-outline w-full py-2 text-xs">Resend via API</SubmitButton>
               </form>
-              <a href={waMeLink(SITE.whatsappNumber, buildOrderMessage(order))} target="_blank" rel="noopener" className="btn-wa w-full py-2 text-xs">
+              <a href={waMeLink(await whatsappNumber(), buildOrderMessage(order))} target="_blank" rel="noopener" className="btn-wa w-full py-2 text-xs">
                 <WhatsAppIcon width={16} height={16} /> Open in WhatsApp (wa.me)
               </a>
             </div>

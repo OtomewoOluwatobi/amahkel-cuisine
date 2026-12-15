@@ -1,5 +1,7 @@
 import { getSetting, getSettings } from "./settings";
 
+export { siteUrl } from "./urls";
+
 export const SITE = {
   name: "Amahkel Cuisine",
   tagline: "love at first bite",
@@ -9,10 +11,6 @@ export const SITE = {
   noticeHours: 48,
   extrasList: ["Pomo", "Smoked fish", "Dried fish", "Smoked turkey", "Smoked chicken"],
 } as const;
-
-export function siteUrl() {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
-}
 
 /** WhatsApp number (digits, with country code): saved setting first, then the env default. */
 export async function whatsappNumber() {

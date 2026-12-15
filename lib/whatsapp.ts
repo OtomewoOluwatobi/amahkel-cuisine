@@ -3,7 +3,8 @@ import { formatDate, slotLabel } from "./dates";
 import { formatGBP } from "./money";
 import type { FullOrder } from "./queries";
 import { setNotifyStatus } from "./queries";
-import { siteUrl, whatsappNumber } from "./site";
+import { whatsappNumber } from "./site";
+import { adminUrl } from "./urls";
 import { formatUkMobile } from "./validation";
 
 /** Full multi-line order message (used for plain-text sends and wa.me links). */
@@ -31,7 +32,7 @@ export function buildOrderMessage(order: FullOrder) {
   }
   lines.push(``, `*Total:* ${formatGBP(order.subtotal_pence)}${order.has_unpriced_extras ? " + extras to confirm" : ""}`);
   if (order.notes) lines.push(``, `*Notes:* ${order.notes}`);
-  lines.push(``, `Status: awaiting payment confirmation`, `${siteUrl()}/admin/orders/${order.id}`);
+  lines.push(``, `Status: awaiting payment confirmation`, `${adminUrl()}/admin/orders/${order.id}`);
   return lines.join("\n");
 }
 

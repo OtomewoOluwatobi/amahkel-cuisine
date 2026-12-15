@@ -6,7 +6,7 @@ An ordering website for Amahkel Cuisine, a Nigerian food business in Leicester. 
 
 - **Customers** don't need an account. They browse the menu, pick a single portion or a 2L / 3L / 4L tray, add extras and check out with their name, UK mobile, email and UK address. They also pick a delivery or pick-up date at least 48 hours ahead.
 - **The admin** gets a **WhatsApp message** for every new order, through the Meta WhatsApp Cloud API or Twilio. There's also a wa.me link that works without either.
-- **The password-protected admin area** at `/admin` handles orders and order status, menu items, sizes and prices, photos, extras and categories.
+- **The password-protected admin area** at `manage.<site-domain>` handles orders and order status, menu items, sizes and prices, photos, extras and categories.
 
 ---
 
@@ -21,6 +21,8 @@ npm run dev                     # http://localhost:3000
 ```
 
 Set `DATABASE_URL` to a Postgres connection string (a free Neon, Supabase or Vercel Postgres database works). The tables are created automatically on first run. They're seeded with the full menu from the price lists: 51 dishes, single-portion and tray prices, and the 5 extras.
+
+With the default site URL, open the admin at `http://manage.localhost:3000`. If your system does not resolve `manage.localhost`, map it to `127.0.0.1` in your hosts file. The admin opens at `/admin`; old `/admin` links on the public host redirect to the management host.
 
 Production:
 
@@ -43,9 +45,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 | Variable | Required | What it does |
 |---|---|---|
-| `ADMIN_PASSWORD` | **yes** | Password for `/admin`. The admin area stays locked until it's set. |
+| `ADMIN_PASSWORD` | **yes** | Password for the admin area. The admin area stays locked until it's set. |
 | `ADMIN_SESSION_SECRET` | **yes** | Random string, 16 characters or more (64 hex recommended). Signs the admin session cookie. |
-| `NEXT_PUBLIC_SITE_URL` | recommended | Public URL, e.g. `https://amahkelcuisine.co.uk`. Used for the admin link in WhatsApp alerts and for social previews. |
+| `NEXT_PUBLIC_SITE_URL` | **yes in production** | Public origin, e.g. `https://amahkelcuisine.co.uk`. The management host is derived as `https://manage.amahkelcuisine.co.uk`; also used for social previews. |
 | `DATABASE_URL` | **yes** | Postgres connection string. Uploaded dish photos are stored in the same database. |
 | `ADMIN_WHATSAPP_NUMBER` | no | Number that receives order alerts and wa.me messages. Default `447312159269`. |
 | `WHATSAPP_PROVIDER` | no | `meta`, `twilio` or `none` (default). |
@@ -110,7 +112,7 @@ Delivery charges aren't calculated. Customers are told any delivery charge is co
 
 ---
 
-## Admin area (`/admin`)
+## Admin area (`manage.<site-domain>/admin`)
 
 | Page | What you can do |
 |---|---|
@@ -140,7 +142,7 @@ lib/
   validation.ts      zod checkout schema, UK postcode/mobile validation
   whatsapp.ts        Meta Cloud API / Twilio sender + message builders
   auth.ts, session.ts admin auth
-proxy.ts             protects /admin/*
+proxy.ts             routes the management subdomain and protects /admin/*
 public/images/       logo and food photos from the flyer
 ```
 
@@ -151,8 +153,8 @@ public/images/       logo and food photos from the flyer
 Data and photos live in Postgres, so the site runs on serverless hosts such as Vercel as well as on a VPS. For a pooled host like Neon, use the pooled connection string.
 
 1. `npm ci && npm run build`
-2. Set the environment variables, including `DATABASE_URL`.
-3. `npm start` behind HTTPS (the admin cookie is `secure` in production).
+2. Set the environment variables, including `DATABASE_URL` and the public `NEXT_PUBLIC_SITE_URL`.
+3. Configure DNS and your hosting provider to serve both the public domain and its `manage` subdomain from this app, with HTTPS certificates for both. Then run `npm start` behind HTTPS (the admin cookie is `secure` in production).
 4. Back up the `.db` file and the `uploads/` folder regularly.
 
 ---

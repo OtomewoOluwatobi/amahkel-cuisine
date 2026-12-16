@@ -4,8 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { manageRewardAction, saveRewardSettingsAction } from "@/app/admin/actions";
 import { formatGBP } from "@/lib/money";
 import type { RewardConfig } from "@/lib/rewards-config";
-
-type Option = { id: number; label: string; available: boolean };
+import { RewardGiftSelect, type GiftOption } from "./RewardGiftSelect";
 
 function RewardActions({ reward, onEdit }: { reward: RewardConfig; onEdit: () => void }) {
   const [state, action, pending] = useActionState(manageRewardAction, undefined);
@@ -32,11 +31,11 @@ function RewardActions({ reward, onEdit }: { reward: RewardConfig; onEdit: () =>
   );
 }
 
-export function RewardManager({ rewards, options }: { rewards: RewardConfig[]; options: Option[] }) {
+export function RewardManager({ rewards, options }: { rewards: RewardConfig[]; options: GiftOption[] }) {
   const [editing, setEditing] = useState<RewardConfig | null>(null);
   const [threshold, setThreshold] = useState("");
   const [variantId, setVariantId] = useState("");
-  const [search, setSearch] = useState("");
+  const [variantError, setVariantError] = useState("");
   const [enabled, setEnabled] = useState(false);
   const [state, action, pending] = useActionState(saveRewardSettingsAction, undefined);
 
@@ -44,7 +43,7 @@ export function RewardManager({ rewards, options }: { rewards: RewardConfig[]; o
     setEditing(reward);
     setThreshold(reward ? (reward.thresholdPence / 100).toFixed(2) : "");
     setVariantId(reward ? String(reward.variantId) : "");
-    setSearch("");
+    setVariantError("");
     setEnabled(reward?.enabled ?? false);
   }
 
@@ -53,9 +52,6 @@ export function RewardManager({ rewards, options }: { rewards: RewardConfig[]; o
   }, [state]);
 
   const optionById = new Map(options.map((option) => [option.id, option]));
-  const matches = options.filter((option) => option.label.toLowerCase().includes(search.trim().toLowerCase()));
-  const selected = options.find((option) => String(option.id) === variantId);
-  const visible = selected && !matches.includes(selected) ? [selected, ...matches] : matches;
 
   return (
     <div className="space-y-6">
@@ -82,7 +78,13 @@ export function RewardManager({ rewards, options }: { rewards: RewardConfig[]; o
         </div>
       ) : <p className="text-sm text-neutral-500">No gift offers yet. Create one below.</p>}
 
-      <form id="reward-form" action={action} className="space-y-4 border-t border-neutral-200 pt-5">
+      <form id="reward-form" action={action} onSubmit={(event) => {
+        if (!variantId) {
+          event.preventDefault();
+          setVariantError("Choose a gift from the menu.");
+          document.getElementById("reward-variant")?.focus();
+        }
+      }} className="space-y-4 border-t border-neutral-200 pt-5">
         <h3 className="font-semibold text-neutral-900">{editing ? "Edit gift offer" : "Create gift offer"}</h3>
         <input type="hidden" name="id" value={editing?.id ?? ""} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -90,21 +92,7 @@ export function RewardManager({ rewards, options }: { rewards: RewardConfig[]; o
             <label htmlFor="reward-threshold" className="label">Minimum spend (£)</label>
             <input id="reward-threshold" name="threshold" type="number" min="0.01" step="0.01" required value={threshold} onChange={(event) => setThreshold(event.target.value)} className="input" placeholder="e.g. 50.00" />
           </div>
-          <div className="space-y-3">
-            <div>
-              <label htmlFor="reward-search" className="label">Search menu items and sizes</label>
-              <input id="reward-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} className="input" placeholder="Search by dish or size" />
-            </div>
-            <div>
-              <label htmlFor="reward-variant" className="label">Free gift and size</label>
-              <select id="reward-variant" name="variantId" required value={variantId} onChange={(event) => setVariantId(event.target.value)} className="input" aria-describedby="reward-results">
-                <option value="">Choose a menu size</option>
-                {variantId && !selected && <option value={variantId}>Previously selected gift (removed)</option>}
-                {visible.map((option) => <option key={option.id} value={option.id}>{option.label}{!option.available ? " (unavailable)" : ""}</option>)}
-              </select>
-              <p id="reward-results" className="mt-1 text-xs text-neutral-500">{matches.length} matching menu sizes{selected && !matches.includes(selected) ? "; current selection also shown" : ""}.</p>
-            </div>
-          </div>
+          <RewardGiftSelect options={options} value={variantId} onChange={(value) => { setVariantId(value); setVariantError(""); }} error={variantError} />
         </div>
         <label className="flex items-center gap-3 text-sm font-semibold text-neutral-900">
           <input type="checkbox" name="enabled" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} className="h-4 w-4 accent-brand-700" />

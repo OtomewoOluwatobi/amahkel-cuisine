@@ -7,11 +7,14 @@ import { FavouritesCarousel } from "@/components/FavouritesCarousel";
 import { getCategories, getFeaturedDishes } from "@/lib/queries";
 import { waMeLink } from "@/lib/whatsapp-link";
 import { whatsappNumber } from "@/lib/site";
+import { getRewardOffer } from "@/lib/rewards-server";
+import { formatGBP } from "@/lib/money";
+import { DishImage } from "@/components/DishImage";
 
 export default async function HomePage() {
-  const featured = await getFeaturedDishes(8);
-  const categories = await getCategories();
-  const waNumber = await whatsappNumber();
+  const [featured, categories, waNumber, reward] = await Promise.all([
+    getFeaturedDishes(8), getCategories(), whatsappNumber(), getRewardOffer(),
+  ]);
 
   return (
     <>
@@ -48,6 +51,32 @@ export default async function HomePage() {
         </div>
         <FavouritesCarousel />
       </section>
+
+      {reward && (
+        <section className="container-page pt-10 md:pt-14" aria-labelledby="gift-heading">
+          <div className="overflow-hidden rounded-2xl bg-brand-900 text-white">
+            <div className="grid md:grid-cols-[minmax(0,1.3fr)_minmax(240px,0.7fr)]">
+              <div className="p-6 sm:p-9 lg:p-12">
+                <p className="text-sm font-semibold text-sun-400">A little extra from our kitchen</p>
+                <h2 id="gift-heading" className="mt-3 max-w-xl text-[28px] leading-tight font-semibold md:text-[38px]">
+                  Spend {formatGBP(reward.thresholdPence)}, enjoy a gift on us.
+                </h2>
+                <p className="mt-4 max-w-xl text-base leading-relaxed text-brand-50/90">
+                  Add your favourites to your order and we&apos;ll include one free {reward.dishName} ({reward.variantLabel}) when your food and priced extras reach {formatGBP(reward.thresholdPence)}.
+                </p>
+                <div className="mt-6 border-t border-white/20 pt-5 text-sm leading-relaxed text-brand-50/85">
+                  <p>One gift per qualifying order, added automatically at checkout.</p>
+                  <p className="mt-1">Delivery charges and extras priced later on WhatsApp do not count towards the minimum.</p>
+                </div>
+                <Link href="/menu" className="btn-sun mt-6">Explore the menu</Link>
+              </div>
+              <div className="min-h-56 bg-brand-50 md:min-h-full">
+                <DishImage src={reward.imageUrl} name={reward.dishName} />
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Categories */}
       <section className="container-page pt-10 md:pt-12">

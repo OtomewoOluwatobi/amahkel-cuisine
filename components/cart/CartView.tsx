@@ -5,8 +5,10 @@ import { useCart } from "./CartProvider";
 import { DishImage } from "../DishImage";
 import { TrashIcon } from "../icons";
 import { formatGBP } from "@/lib/money";
+import type { RewardOffer } from "@/lib/rewards";
+import { RewardProgress } from "./RewardProgress";
 
-export function CartView() {
+export function CartView({ reward }: { reward: RewardOffer | null }) {
   const { lines, subtotal, setQuantity, remove, ready, clear } = useCart();
 
   if (!ready) return <div className="mt-8 h-40 animate-pulse rounded-2xl bg-neutral-100" />;
@@ -54,6 +56,7 @@ export function CartView() {
           <div className="flex justify-between"><dt>Food</dt><dd className="font-semibold">{formatGBP(subtotal)}</dd></div>
           <div className="flex justify-between text-neutral-500"><dt>Extras &amp; delivery</dt><dd>At checkout</dd></div>
         </dl>
+        {reward && <RewardProgress reward={reward} subtotal={subtotal} cart />}
         <Link href="/checkout" className="btn-primary mt-6 w-full py-3">Checkout</Link>
         <Link href="/menu" className="btn-ghost mt-2 w-full">Keep shopping</Link>
         <button onClick={clear} className="mt-3 w-full text-xs text-neutral-500 hover:text-chili-600">Empty cart</button>

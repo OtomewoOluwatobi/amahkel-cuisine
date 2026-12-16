@@ -4,6 +4,8 @@ import { getDb } from "./db";
 import { isLeicesterPostcode, normalisePostcode, normaliseUkMobile } from "./validation";
 import type { z } from "zod";
 import type { checkoutSchema } from "./validation";
+import { getRewardOffer } from "./rewards-server";
+import { rewardKey, rewardRemaining } from "./rewards";
 
 export type Category = { id: number; name: string; slug: string; description: string; sort_order: number };
 export type Variant = { id: number; dish_id: number; label: string; price_pence: number; is_active: number; sort_order: number };
@@ -52,6 +54,7 @@ export type OrderItem = {
   unit_price_pence: number;
   quantity: number;
   line_total_pence: number;
+  is_reward: number;
 };
 export type OrderExtra = { id: number; name: string; unit_price_pence: number | null; quantity: number };
 export type OrderEvent = { id: number; status: string; note: string; created_at: string };
@@ -172,12 +175,15 @@ export async function createOrder(input: CheckoutData) {
     lines.reduce((s, l) => s + l.line, 0) +
     extraLines.reduce((s, e) => s + (e.price_pence ?? 0) * e.quantity, 0);
   const hasUnpriced = extraLines.some((e) => e.price_pence === null);
-
   const postcode = normalisePostcode(input.postcode);
   const phone = normaliseUkMobile(input.phone)!;
   const token = crypto.randomBytes(16).toString("hex");
 
   return sql.begin(async (tx) => {
+    const reward = await getRewardOffer(tx);
+    if (input.rewardKey !== rewardKey(reward) || input.expectedSubtotal !== subtotal) {
+      throw new OrderError("Your order prices or the gift offer have changed. Please refresh checkout and review your order.");
+    }
     let ref = makeRef();
     while ((await tx`SELECT 1 FROM orders WHERE ref = ${ref}`).length > 0) ref = makeRef();
     const [{ id }] = await tx<{ id: number }[]>`
@@ -191,6 +197,11 @@ export async function createOrder(input: CheckoutData) {
       await tx`
         INSERT INTO order_items (order_id, dish_id, variant_id, dish_name, variant_label, unit_price_pence, quantity, line_total_pence)
         VALUES (${id}, ${l.dish_id}, ${l.id}, ${l.dish_name}, ${l.label}, ${l.price_pence}, ${l.quantity}, ${l.line})`;
+    }
+    if (reward && rewardRemaining(reward, subtotal) === 0) {
+      await tx`
+        INSERT INTO order_items (order_id, dish_id, variant_id, dish_name, variant_label, unit_price_pence, quantity, line_total_pence, is_reward)
+        VALUES (${id}, ${reward.dishId}, ${reward.variantId}, ${reward.dishName}, ${reward.variantLabel}, 0, 1, 0, 1)`;
     }
     for (const e of extraLines) {
       await tx`INSERT INTO order_extras (order_id, extra_id, name, unit_price_pence, quantity) VALUES (${id}, ${e.id}, ${e.name}, ${e.price_pence}, ${e.quantity})`;

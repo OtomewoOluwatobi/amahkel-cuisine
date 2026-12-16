@@ -53,7 +53,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                 {order.items.map((i) => (
                   <tr key={i.id}>
                     <td className="py-2 pr-2 font-semibold">{i.quantity}×</td>
-                    <td className="py-2">{i.dish_name} <span className="text-neutral-500">· {i.variant_label}</span></td>
+                    <td className="py-2">{i.dish_name} <span className="text-neutral-500">· {i.variant_label}</span>{i.is_reward ? <span className="ml-1 font-semibold text-brand-700">· Free gift</span> : null}</td>
                     <td className="py-2 text-right text-neutral-500">{formatGBP(i.unit_price_pence)}</td>
                     <td className="py-2 text-right font-semibold">{formatGBP(i.line_total_pence)}</td>
                   </tr>

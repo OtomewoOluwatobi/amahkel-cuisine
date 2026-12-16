@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Dancing_Script } from "next/font/google";
 import "./globals.css";
+import { PUBLIC_URL } from "@/lib/domains";
 
 const dmSans = DM_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-dm-sans" });
 const script = Dancing_Script({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-script" });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || (process.env.NODE_ENV === "production" ? PUBLIC_URL : "http://localhost:3000")),
   title: { default: "Amahkel Cuisine | Nigerian food in Leicester", template: "%s | Amahkel Cuisine" },
   description:
     "Order authentic Nigerian food from Amahkel Cuisine, Leicester. Jollof, soups, peppered meats, small chops and party trays. Delivery in Leicester and across the UK. Love at first bite.",

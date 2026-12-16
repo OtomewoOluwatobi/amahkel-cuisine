@@ -23,7 +23,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const waText = [
     `Hello Amahkel Cuisine, I've just placed order ${order.ref} on your website.`,
     ``,
-    ...order.items.map((i) => `• ${i.quantity} × ${i.dish_name} (${i.variant_label})`),
+    ...order.items.map((i) => `• ${i.quantity} × ${i.dish_name} (${i.variant_label})${i.is_reward ? " — free gift" : ""}`),
     ...order.extras.map((e) => `• ${e.quantity} × ${e.name} (extra)`),
     ``,
     `Total: ${formatGBP(order.subtotal_pence)}${order.has_unpriced_extras ? " + extras" : ""}`,
@@ -77,8 +77,8 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <ul className="mt-3 space-y-2 text-sm">
               {order.items.map((i) => (
                 <li key={i.id} className="flex justify-between gap-3">
-                  <span>{i.quantity} × {i.dish_name} <span className="text-neutral-500">({i.variant_label})</span></span>
-                  <span className="font-medium">{formatGBP(i.line_total_pence)}</span>
+                  <span>{i.quantity} × {i.dish_name} <span className="text-neutral-500">({i.variant_label})</span>{i.is_reward ? " · gift" : ""}</span>
+                  <span className="font-medium">{i.is_reward ? "Free" : formatGBP(i.line_total_pence)}</span>
                 </li>
               ))}
               {order.extras.map((e) => (

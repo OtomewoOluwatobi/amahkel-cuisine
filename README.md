@@ -45,7 +45,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 |---|---|---|
 | `ADMIN_PASSWORD` | **yes** | Password for `/admin`. The admin area stays locked until it's set. |
 | `ADMIN_SESSION_SECRET` | **yes** | Random string, 16 characters or more (64 hex recommended). Signs the admin session cookie. |
-| `NEXT_PUBLIC_SITE_URL` | recommended | Public URL, e.g. `https://amahkelcuisine.co.uk`. Used for the admin link in WhatsApp alerts and for social previews. |
+| `NEXT_PUBLIC_SITE_URL` | recommended | Public URL: `https://amahkelcuisine.com` in production. Used for social previews and links. |
 | `DATABASE_URL` | **yes** | Postgres connection string. Uploaded dish photos are stored in the same database. |
 | `ADMIN_WHATSAPP_NUMBER` | no | Number that receives order alerts and wa.me messages. Default `447312159269`. |
 | `WHATSAPP_PROVIDER` | no | `meta`, `twilio` or `none` (default). |
@@ -108,6 +108,10 @@ Extras (pomo, smoked fish, dried fish, smoked turkey, smoked chicken) start **wi
 
 Delivery charges aren't calculated. Customers are told any delivery charge is confirmed on WhatsApp.
 
+### Order gift
+
+In **Admin → Settings → Order gift**, choose a menu item and size, set a minimum spend and enable the offer. One gift is automatically added free to each qualifying order. The threshold uses the food and priced-extras subtotal before delivery; extras whose prices are confirmed later do not count. The offer appears on the homepage, in the cart and at checkout, and the gift is recorded on the order and in WhatsApp summaries. If the selected dish or size is hidden or deleted, the offer is paused until an available gift is selected. Changing the offer does not alter existing orders.
+
 ---
 
 ## Admin area (`/admin`)
@@ -149,6 +153,8 @@ public/images/       logo and food photos from the flyer
 ## Deploying
 
 Data and photos live in Postgres, so the site runs on serverless hosts such as Vercel as well as on a VPS. For a pooled host like Neon, use the pooled connection string.
+
+Add both `amahkelcuisine.com` and `manage.amahkelcuisine.com` to the same deployment in your hosting provider and configure the DNS records and HTTPS certificates it requires. The admin dashboard is at `https://manage.amahkelcuisine.com/`; its other pages retain their `/admin/...` paths. Old `/admin` links on the main domain redirect to the management domain. Local and preview deployments continue to use `/admin`. Set `NEXT_PUBLIC_SITE_URL=https://amahkelcuisine.com` in the production environment and redeploy after changing it. Admin sessions are host-specific, so sign in again on the management domain.
 
 1. `npm ci && npm run build`
 2. Set the environment variables, including `DATABASE_URL`.

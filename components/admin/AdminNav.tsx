@@ -19,11 +19,11 @@ const LINKS = [
   { href: "/admin/settings", label: "Settings", Icon: IconSettings },
 ];
 
-export function AdminNav({ pending }: { pending: number }) {
+export function AdminNav({ pending, siteHref }: { pending: number; siteHref: string }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
-  const isActive = (href: string) => (href === "/admin" ? path === "/admin" : path.startsWith(href));
+  const isActive = (href: string) => (href === "/admin" ? path === "/admin" || path === "/" : path.startsWith(href));
 
   return (
     <aside className="sticky top-0 z-30 bg-brand-950 text-white lg:flex lg:h-dvh lg:w-64 lg:shrink-0 lg:flex-col">
@@ -58,7 +58,7 @@ export function AdminNav({ pending }: { pending: number }) {
         </ul>
 
         <div className="mt-6 space-y-1 border-t border-white/10 pt-4 lg:mt-auto lg:mb-3">
-          <Link href="/" target="_blank" className="admin-nav-link text-white/70">
+          <Link href={siteHref} target="_blank" className="admin-nav-link text-white/70">
             <IconExternal /> View site
           </Link>
           <form action={logoutAction}>

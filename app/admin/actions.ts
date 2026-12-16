@@ -14,6 +14,7 @@ import { audit } from "@/lib/audit";
 import { getSetting, setSettings } from "@/lib/settings";
 import { bankDetails, whatsappNumber } from "@/lib/site";
 import { notifyAdminOfOrder } from "@/lib/whatsapp";
+import type { RewardConfig } from "@/lib/rewards-server";
 
 /** Current UTC time in the "YYYY-MM-DD HH:MM:SS" format used by the created_at/updated_at columns. */
 const now = () => new Date().toISOString().slice(0, 19).replace("T", " ");
@@ -96,6 +97,29 @@ export async function saveBusinessSettingsAction(_prev: ActionState, formData: F
   await setSettings({ whatsapp_number: whatsapp, bank_name: bankName, bank_sort_code: sortCode, bank_account: account });
   revalidatePath("/", "layout");
   return { ok: "Settings saved." };
+}
+
+export async function saveRewardSettingsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const enabled = formData.get("enabled") === "on";
+  const thresholdPence = parsePounds(String(formData.get("threshold") ?? ""));
+  const variantId = Number(formData.get("variantId"));
+  if (!thresholdPence || !Number.isSafeInteger(thresholdPence) || thresholdPence > 2147483647) {
+    return { error: "Enter a valid minimum spend greater than zero." };
+  }
+  if (!Number.isSafeInteger(variantId) || variantId <= 0 || variantId > 2147483647) {
+    return { error: "Choose a gift from the menu." };
+  }
+  const sql = await getDb();
+  const [variant] = await sql<{ available: boolean }[]>`
+    SELECT (v.is_active = 1 AND d.is_available = 1) AS available
+    FROM variants v JOIN dishes d ON d.id = v.dish_id WHERE v.id = ${variantId}`;
+  if (enabled && !variant?.available) return { error: "Choose an available dish and size before enabling this reward." };
+  const config: RewardConfig = { enabled, thresholdPence, variantId };
+  await setSettings({ reward: JSON.stringify(config) });
+  await audit({ method: "PUT", action: "reward_settings_update", entity: "settings", summary: enabled ? "Order gift enabled or updated" : "Order gift disabled", data: config });
+  revalidatePath("/", "layout");
+  return { ok: enabled ? "Gift offer saved and enabled." : "Gift offer saved and disabled." };
 }
 
 // ───────── Orders ─────────

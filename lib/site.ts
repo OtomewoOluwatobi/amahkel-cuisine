@@ -1,4 +1,5 @@
 import { getSetting, getSettings } from "./settings";
+import { ADMIN_URL, PUBLIC_HOST, PUBLIC_URL } from "./domains";
 
 export const SITE = {
   name: "Amahkel Cuisine",
@@ -11,7 +12,13 @@ export const SITE = {
 } as const;
 
 export function siteUrl() {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  return (process.env.NEXT_PUBLIC_SITE_URL || (process.env.NODE_ENV === "production" ? PUBLIC_URL : "http://localhost:3000")).replace(/\/$/, "");
+}
+
+export function adminUrl() {
+  const site = siteUrl();
+  const host = new URL(site).hostname;
+  return host === PUBLIC_HOST || host === `www.${PUBLIC_HOST}` ? ADMIN_URL : `${site}/admin`;
 }
 
 /** WhatsApp number (digits, with country code): saved setting first, then the env default. */

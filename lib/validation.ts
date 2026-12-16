@@ -60,6 +60,8 @@ export const checkoutSchema = z
     timeSlot: z.enum(slotValues),
     notes: z.string().trim().max(1000, "Notes are too long").optional().default(""),
     agreePayment: z.literal(true, { message: "Please confirm you understand the payment terms" }),
+    rewardKey: z.string().max(500),
+    expectedSubtotal: z.number().int().nonnegative(),
     items: z
       .array(z.object({ variantId: z.number().int().positive(), quantity: z.number().int().min(1).max(50) }))
       .min(1, "Your cart is empty")

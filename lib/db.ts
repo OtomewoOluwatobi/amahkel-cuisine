@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   line_total_pence INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_items_order ON order_items(order_id);
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS is_reward INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS order_extras (
   id SERIAL PRIMARY KEY,

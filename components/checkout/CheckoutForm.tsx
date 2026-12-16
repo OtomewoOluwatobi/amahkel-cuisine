@@ -6,6 +6,8 @@ import { useState } from "react";
 import { useCart } from "../cart/CartProvider";
 import { formatGBP } from "@/lib/money";
 import { isValidUkPostcode, normalisePostcode, normaliseUkMobile } from "@/lib/validation";
+import { rewardKey, rewardRemaining, type RewardOffer } from "@/lib/rewards";
+import { RewardProgress } from "../cart/RewardProgress";
 
 type Extra = { id: number; name: string; price_pence: number | null };
 type Errors = Partial<Record<string, string>>;
@@ -26,7 +28,7 @@ function clientValidate(v: Record<string, string>, agree: boolean, date: string,
   return e;
 }
 
-export function CheckoutForm({ extras, minDate, maxDate, slots }: { extras: Extra[]; minDate: string; maxDate: string; slots: { value: string; label: string }[] }) {
+export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extras: Extra[]; reward: RewardOffer | null; minDate: string; maxDate: string; slots: { value: string; label: string }[] }) {
   const router = useRouter();
   const { lines, subtotal, ready, clear } = useCart();
   const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(FIELDS.map((f) => [f, ""])));
@@ -75,6 +77,8 @@ export function CheckoutForm({ extras, minDate, maxDate, slots }: { extras: Extr
           notes,
           agreePayment: agree,
           company: honeypot,
+          rewardKey: rewardKey(reward),
+          expectedSubtotal: total,
           items: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
           extras: Object.entries(extraQty).filter(([, q]) => q > 0).map(([id, q]) => ({ extraId: Number(id), quantity: q })),
         }),
@@ -232,7 +236,14 @@ export function CheckoutForm({ extras, minDate, maxDate, slots }: { extras: Extr
                 <span className="shrink-0">{e.price_pence === null ? "TBC" : formatGBP(e.price_pence * extraQty[e.id])}</span>
               </li>
             ))}
+            {reward && rewardRemaining(reward, total) === 0 && (
+              <li className="flex justify-between gap-3 font-semibold text-brand-700">
+                <span>1× {reward.dishName} ({reward.variantLabel}) · gift</span>
+                <span>Free</span>
+              </li>
+            )}
           </ul>
+          {reward && <RewardProgress reward={reward} subtotal={total} />}
           <div className="mt-4 flex items-baseline justify-between border-t border-neutral-200 pt-4">
             <span className="font-semibold">Total</span>
             <span className="text-[26px] font-semibold text-neutral-900">{formatGBP(total)}</span>

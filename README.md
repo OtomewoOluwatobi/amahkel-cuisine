@@ -110,7 +110,7 @@ Delivery charges aren't calculated. Customers are told any delivery charge is co
 
 ### Order gift
 
-In **Admin → Settings → Order gift**, choose a menu item and size, set a minimum spend and enable the offer. One gift is automatically added free to each qualifying order. The threshold uses the food and priced-extras subtotal before delivery; extras whose prices are confirmed later do not count. The offer appears on the homepage, in the cart and at checkout, and the gift is recorded on the order and in WhatsApp summaries. If the selected dish or size is hidden or deleted, the offer is paused until an available gift is selected. Changing the offer does not alter existing orders.
+In **Admin → Settings → Order gift**, create, edit, activate or delete saved offers. Search for a menu item and size and set a minimum spend. Only one offer can be active at a time; activating another deactivates the previous offer. One gift is automatically added free to each qualifying order. The threshold uses the food and priced-extras subtotal before delivery; extras whose prices are confirmed later do not count. The active offer appears on the homepage, in the cart and at checkout, and the gift is recorded on the order and in WhatsApp summaries. If the selected dish or size is hidden or deleted, the offer is paused until an available gift is selected. Changing or deleting an offer does not alter existing orders.
 
 ---
 

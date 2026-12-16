@@ -180,6 +180,7 @@ export async function createOrder(input: CheckoutData) {
   const token = crypto.randomBytes(16).toString("hex");
 
   return sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock_shared(727402)`;
     const reward = await getRewardOffer(tx);
     if (input.rewardKey !== rewardKey(reward) || input.expectedSubtotal !== subtotal) {
       throw new OrderError("Your order prices or the gift offer have changed. Please refresh checkout and review your order.");

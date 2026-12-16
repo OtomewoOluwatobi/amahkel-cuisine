@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
-import { BusinessForm, PasswordForm, RewardForm } from "@/components/admin/SettingsForms";
+import { BusinessForm, PasswordForm } from "@/components/admin/SettingsForms";
+import { RewardManager } from "@/components/admin/RewardManager";
 import { getSettings } from "@/lib/settings";
 import { bankDetails, whatsappNumber } from "@/lib/site";
 import { getAllDishesAdmin } from "@/lib/queries";
-import { getRewardConfig, getRewardOffer } from "@/lib/rewards-server";
+import { getRewardConfigs } from "@/lib/rewards-server";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  const [saved, whatsapp, bank, reward, offer, dishes] = await Promise.all([
-    getSettings(["admin_password_hash"]), whatsappNumber(), bankDetails(), getRewardConfig(), getRewardOffer(), getAllDishesAdmin(),
+  const [saved, whatsapp, bank, rewards, dishes] = await Promise.all([
+    getSettings(["admin_password_hash"]), whatsappNumber(), bankDetails(), getRewardConfigs(), getAllDishesAdmin(),
   ]);
   const usingEnvPassword = !saved.admin_password_hash;
 
@@ -21,9 +22,10 @@ export default async function SettingsPage() {
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <section className="card p-5 sm:p-6 xl:col-span-2">
           <h2 className="text-lg font-semibold text-neutral-900">Order gift</h2>
-          <p className="mt-1 mb-5 text-sm text-neutral-500">Offer one free menu size per order when the food and priced extras subtotal reaches your minimum. Delivery and unpriced extras do not count.</p>
-          {reward?.enabled && !offer && <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">This gift is unavailable or has been removed. Customers cannot see or receive it until you choose an available menu size.</p>}
-          <RewardForm initial={reward} dishes={dishes} />
+          <p className="mt-1 mb-5 text-sm text-neutral-500">Create multiple offers and activate one at a time. The food and priced extras subtotal counts; delivery and unpriced extras do not.</p>
+          <RewardManager rewards={rewards} options={dishes.flatMap((dish) => dish.variants.map((variant) => ({
+            id: variant.id, label: `${dish.name} — ${variant.label}`, available: !!dish.is_available && !!variant.is_active,
+          })))} />
         </section>
         <section className="card p-5 sm:p-6">
           <h2 className="text-lg font-semibold text-neutral-900">Password</h2>

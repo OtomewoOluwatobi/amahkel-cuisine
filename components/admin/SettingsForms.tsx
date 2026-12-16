@@ -1,16 +1,13 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
-import { changePasswordAction, saveBusinessSettingsAction, saveRewardSettingsAction } from "@/app/admin/actions";
-import type { DishWithVariants } from "@/lib/queries";
-import type { RewardConfig } from "@/lib/rewards-server";
+import { changePasswordAction, saveBusinessSettingsAction } from "@/app/admin/actions";
 
 function Feedback({ state }: { state: { error?: string; ok?: string } | undefined }) {
   if (state?.error) return <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-chili-600">{state.error}</p>;
   if (state?.ok) return <p role="status" className="rounded-lg bg-brand-50 p-3 text-sm text-brand-800">{state.ok}</p>;
   return null;
 }
-
 export function PasswordForm() {
   const [state, action, pending] = useActionState(changePasswordAction, undefined);
   const ref = useRef<HTMLFormElement>(null);
@@ -71,41 +68,6 @@ export function BusinessForm({ initial }: { initial: Business }) {
       </fieldset>
       <Feedback state={state} />
       <button disabled={pending} className="btn-primary">{pending ? "Saving…" : "Save settings"}</button>
-    </form>
-  );
-}
-
-export function RewardForm({ initial, dishes }: { initial: RewardConfig | null; dishes: DishWithVariants[] }) {
-  const [state, action, pending] = useActionState(saveRewardSettingsAction, undefined);
-  return (
-    <form action={action} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="reward-threshold" className="label">Minimum spend (£)</label>
-          <input id="reward-threshold" name="threshold" type="number" min="0.01" step="0.01" required defaultValue={initial ? (initial.thresholdPence / 100).toFixed(2) : ""} className="input" placeholder="e.g. 50.00" />
-        </div>
-        <div>
-          <label htmlFor="reward-variant" className="label">Free gift and size</label>
-          <select id="reward-variant" name="variantId" required defaultValue={initial?.variantId ?? ""} className="input">
-            <option value="">Choose a menu size</option>
-            {initial && !dishes.some((dish) => dish.variants.some((variant) => variant.id === initial.variantId)) && (
-              <option value={initial.variantId}>Previously selected gift (removed)</option>
-            )}
-            {dishes.flatMap((dish) => dish.variants.map((variant) => (
-              <option key={variant.id} value={variant.id}>
-                {dish.name} — {variant.label}{!dish.is_available || !variant.is_active ? " (unavailable)" : ""}
-              </option>
-            )))}
-          </select>
-        </div>
-      </div>
-      <label className="flex items-center gap-3 text-sm font-semibold text-neutral-900">
-        <input type="checkbox" name="enabled" defaultChecked={initial?.enabled ?? false} className="h-4 w-4 accent-brand-700" />
-        Enable this gift offer
-      </label>
-      <p className="text-xs text-neutral-500">The gift is added automatically at checkout. If its dish or size is hidden or deleted, the offer is paused until an available gift is selected.</p>
-      <Feedback state={state} />
-      <button disabled={pending} className="btn-primary">{pending ? "Saving…" : "Save gift offer"}</button>
     </form>
   );
 }

@@ -14,7 +14,9 @@ import { audit } from "@/lib/audit";
 import { getSetting, setSettings } from "@/lib/settings";
 import { bankDetails, whatsappNumber } from "@/lib/site";
 import { notifyAdminOfOrder } from "@/lib/whatsapp";
-import type { RewardConfig } from "@/lib/rewards-server";
+import { getRewardConfigs } from "@/lib/rewards-server";
+import { saveRewardConfig, type RewardConfig } from "@/lib/rewards-config";
+import { randomUUID } from "node:crypto";
 
 /** Current UTC time in the "YYYY-MM-DD HH:MM:SS" format used by the created_at/updated_at columns. */
 const now = () => new Date().toISOString().slice(0, 19).replace("T", " ");
@@ -101,6 +103,7 @@ export async function saveBusinessSettingsAction(_prev: ActionState, formData: F
 
 export async function saveRewardSettingsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireAdmin();
+  const id = String(formData.get("id") ?? "");
   const enabled = formData.get("enabled") === "on";
   const thresholdPence = parsePounds(String(formData.get("threshold") ?? ""));
   const variantId = Number(formData.get("variantId"));
@@ -111,15 +114,55 @@ export async function saveRewardSettingsAction(_prev: ActionState, formData: For
     return { error: "Choose a gift from the menu." };
   }
   const sql = await getDb();
-  const [variant] = await sql<{ available: boolean }[]>`
-    SELECT (v.is_active = 1 AND d.is_available = 1) AS available
-    FROM variants v JOIN dishes d ON d.id = v.dish_id WHERE v.id = ${variantId}`;
-  if (enabled && !variant?.available) return { error: "Choose an available dish and size before enabling this reward." };
-  const config: RewardConfig = { enabled, thresholdPence, variantId };
-  await setSettings({ reward: JSON.stringify(config) });
-  await audit({ method: "PUT", action: "reward_settings_update", entity: "settings", summary: enabled ? "Order gift enabled or updated" : "Order gift disabled", data: config });
+  const result = await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(727402)`;
+    const rewards = await getRewardConfigs(tx);
+    if (id && !rewards.some((reward) => reward.id === id)) return { error: "This gift offer no longer exists. Refresh and try again." };
+    const [variant] = await tx<{ available: boolean }[]>`
+      SELECT (v.is_active = 1 AND d.is_available = 1) AS available
+      FROM variants v JOIN dishes d ON d.id = v.dish_id WHERE v.id = ${variantId}
+      FOR SHARE OF v, d`;
+    if (!variant) return { error: "Choose a menu size that exists." };
+    if (enabled && !variant.available) return { error: "Choose an available dish and size before enabling this reward." };
+    const config: RewardConfig = { id: id || randomUUID(), enabled, thresholdPence, variantId };
+    const updated = saveRewardConfig(rewards, config);
+    await tx`INSERT INTO settings (key, value) VALUES ('reward', ${JSON.stringify(updated)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    return { config };
+  });
+  if ("error" in result) return { error: result.error };
+  await audit({ method: "PUT", action: "reward_settings_update", entity: "settings", summary: enabled ? "Order gift enabled or updated" : "Order gift saved", data: result.config });
   revalidatePath("/", "layout");
-  return { ok: enabled ? "Gift offer saved and enabled." : "Gift offer saved and disabled." };
+  return { ok: enabled ? "Gift offer saved and activated. Other offers are inactive." : "Gift offer saved." };
+}
+
+export async function manageRewardAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const operation = String(formData.get("operation") ?? "");
+  if (!id || !["activate", "deactivate", "delete"].includes(operation)) return { error: "Invalid gift offer action." };
+  const sql = await getDb();
+  const result = await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(727402)`;
+    const rewards = await getRewardConfigs(tx);
+    const reward = rewards.find((item) => item.id === id);
+    if (!reward) return { error: "This gift offer no longer exists. Refresh and try again." };
+    if (operation === "activate") {
+      const [variant] = await tx<{ available: boolean }[]>`
+        SELECT (v.is_active = 1 AND d.is_available = 1) AS available
+        FROM variants v JOIN dishes d ON d.id = v.dish_id WHERE v.id = ${reward.variantId}
+        FOR SHARE OF v, d`;
+      if (!variant?.available) return { error: "Choose an available dish and size before activating this offer." };
+    }
+    const updated = operation === "delete"
+      ? rewards.filter((item) => item.id !== id)
+      : saveRewardConfig(rewards, { ...reward, enabled: operation === "activate" });
+    await tx`UPDATE settings SET value = ${JSON.stringify(updated)} WHERE key = 'reward'`;
+    return { reward };
+  });
+  if ("error" in result) return { error: result.error };
+  await audit({ method: operation === "delete" ? "DELETE" : "PUT", action: `reward_${operation}`, entity: "settings", entityId: id, summary: `Order gift ${operation}d`, data: result.reward });
+  revalidatePath("/", "layout");
+  return { ok: operation === "activate" ? "Offer activated. Other offers are inactive." : operation === "delete" ? "Offer deleted." : "Offer deactivated." };
 }
 
 // ───────── Orders ─────────

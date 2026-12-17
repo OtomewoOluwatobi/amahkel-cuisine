@@ -5,8 +5,6 @@ export const SITE = {
   name: "Amahkel Cuisine",
   tagline: "love at first bite",
   location: "Leicester City, United Kingdom",
-  whatsappDisplay: "+44 7312 159269",
-  whatsappNumber: (process.env.ADMIN_WHATSAPP_NUMBER || "447312159269").replace(/\D/g, ""),
   noticeHours: 48,
   extrasList: ["Pomo", "Smoked fish", "Dried fish", "Smoked turkey", "Smoked chicken"],
 } as const;
@@ -21,9 +19,14 @@ export function adminUrl() {
   return host === PUBLIC_HOST || host === `www.${PUBLIC_HOST}` ? ADMIN_URL : `${site}/admin`;
 }
 
-/** WhatsApp number (digits, with country code): saved setting first, then the env default. */
+/** Public WhatsApp contact (digits, with country code): saved setting first, then the public env value. */
 export async function whatsappNumber() {
-  return (await getSetting("whatsapp_number")) || SITE.whatsappNumber;
+  return (await getSetting("whatsapp_number")) || (process.env.PUBLIC_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+}
+
+/** Admin notification destination: env value first, then the saved business contact. */
+export async function adminWhatsAppNumber() {
+  return (process.env.ADMIN_WHATSAPP_NUMBER || "").replace(/\D/g, "") || whatsappNumber();
 }
 
 export async function bankDetails() {

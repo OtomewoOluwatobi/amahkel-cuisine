@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { checkPassword, clearThrottle, hashPassword, endSession, loginThrottled, requireAdmin, startSession, adminConfigured } from "@/lib/auth";
+import { checkPassword, hashPassword, endSession, requireAdmin, startSession, adminConfigured } from "@/lib/auth";
+import { clearRateLimit, consumeRateLimit } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/request-security";
 import { getDish, getOrderById } from "@/lib/queries";
 import { isOrderStatus } from "@/lib/orders-meta";
 import { parsePounds } from "@/lib/money";
@@ -27,14 +29,19 @@ export type ActionState = { error?: string; ok?: string } | undefined;
 
 export async function loginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   if (!adminConfigured()) return { error: "Admin is not configured. Set ADMIN_PASSWORD and ADMIN_SESSION_SECRET (16+ chars) in your environment." };
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "local";
-  if (loginThrottled(ip)) return { error: "Too many attempts. Please wait 15 minutes and try again." };
+  const ip = getClientIp(await headers());
+  try {
+    if (await consumeRateLimit("admin-login", ip, 8, 15 * 60_000)) return { error: "Too many attempts. Please wait 15 minutes and try again." };
+  } catch (err) {
+    console.error("[admin] login rate limit unavailable", err);
+    return { error: "Sign-in is temporarily unavailable. Please try again shortly." };
+  }
   const password = String(formData.get("password") ?? "");
   if (!(await checkPassword(password))) {
     await audit({ method: "POST", action: "login_failed", actor: "anonymous", entity: "session", summary: "Failed admin sign-in" });
     return { error: "Incorrect password." };
   }
-  clearThrottle(ip);
+  await clearRateLimit("admin-login", ip);
   await migrateEnvCredentials(password);
   await startSession();
   await audit({ method: "POST", action: "login", entity: "session", summary: "Admin signed in" });
@@ -66,8 +73,13 @@ export async function logoutAction() {
 
 export async function changePasswordAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireAdmin();
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "local";
-  if (loginThrottled(`pw:${ip}`)) return { error: "Too many attempts. Please wait 15 minutes and try again." };
+  const ip = getClientIp(await headers());
+  try {
+    if (await consumeRateLimit("password-change", ip, 8, 15 * 60_000)) return { error: "Too many attempts. Please wait 15 minutes and try again." };
+  } catch (err) {
+    console.error("[admin] password change rate limit unavailable", err);
+    return { error: "Password changes are temporarily unavailable. Please try again shortly." };
+  }
   const current = String(formData.get("current") ?? "");
   const next = String(formData.get("next") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
@@ -78,16 +90,17 @@ export async function changePasswordAction(_prev: ActionState, formData: FormDat
   if (next.length < 10) return { error: "New password must be at least 10 characters." };
   if (next === current) return { error: "New password must be different from the current one." };
   if (next !== confirm) return { error: "New passwords don't match." };
-  clearThrottle(`pw:${ip}`);
+  await clearRateLimit("password-change", ip);
   await setSettings({ admin_password_hash: hashPassword(next) });
   await audit({ method: "PUT", action: "password_change", entity: "settings", summary: "Admin password changed" });
-  return { ok: "Password changed. Use it next time you sign in." };
+  await endSession();
+  return { ok: "Password changed. All admin sessions have been signed out. Sign in again with your new password." };
 }
 
 export async function saveBusinessSettingsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireAdmin();
   const whatsapp = String(formData.get("whatsapp") ?? "").replace(/\D/g, "");
-  if (whatsapp && (whatsapp.length < 10 || whatsapp.length > 15)) return { error: "Enter the WhatsApp number with country code, e.g. 447312159269." };
+  if (whatsapp && (whatsapp.length < 10 || whatsapp.length > 15)) return { error: "Enter the WhatsApp number with country code, e.g. 44 followed by the number." };
   const bankName = String(formData.get("bank_name") ?? "").trim();
   const sortCode = String(formData.get("bank_sort_code") ?? "").trim();
   const account = String(formData.get("bank_account") ?? "").replace(/\s/g, "");

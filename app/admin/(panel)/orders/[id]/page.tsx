@@ -13,7 +13,7 @@ import { getOrderById } from "@/lib/queries";
 import { formatUkMobile } from "@/lib/validation";
 import { buildOrderMessage } from "@/lib/whatsapp";
 import { waMeLink } from "@/lib/whatsapp-link";
-import { whatsappNumber } from "@/lib/site";
+import { adminWhatsAppNumber } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -29,6 +29,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const order = await getOrderById(Number(id));
   if (!order) notFound();
+  const adminNumber = await adminWhatsAppNumber();
 
   const next = NEXT_STEP[order.status];
   const nextStatus = next === "out_for_delivery" && order.fulfilment === "pickup" ? "completed" : next;
@@ -149,9 +150,11 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                 <input type="hidden" name="orderId" value={order.id} />
                 <SubmitButton className="btn-outline w-full py-2 text-xs">Resend via API</SubmitButton>
               </form>
-              <a href={waMeLink(await whatsappNumber(), buildOrderMessage(order))} target="_blank" rel="noopener" className="btn-wa w-full py-2 text-xs">
-                <WhatsAppIcon width={16} height={16} /> Open in WhatsApp (wa.me)
-              </a>
+              {adminNumber && (
+                <a href={waMeLink(adminNumber, buildOrderMessage(order))} target="_blank" rel="noopener" className="btn-wa w-full py-2 text-xs">
+                  <WhatsAppIcon width={16} height={16} /> Open in WhatsApp (wa.me)
+                </a>
+              )}
             </div>
           </section>
 

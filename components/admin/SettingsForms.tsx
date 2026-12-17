@@ -45,7 +45,7 @@ export function BusinessForm({ initial }: { initial: Business }) {
     <form action={action} className="space-y-5">
       <div>
         <label htmlFor="whatsapp" className="label">WhatsApp number for orders</label>
-        <input id="whatsapp" name="whatsapp" defaultValue={initial.whatsapp} inputMode="tel" placeholder="447312159269" className="input max-w-xs" />
+        <input id="whatsapp" name="whatsapp" defaultValue={initial.whatsapp} inputMode="tel" placeholder="Country code + number" className="input max-w-xs" />
         <p className="mt-1 text-xs text-neutral-500">Include the country code, no + or spaces. Order alerts and the “Message us” buttons use this number.</p>
       </div>
       <fieldset className="space-y-3">

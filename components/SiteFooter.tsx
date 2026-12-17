@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PinIcon, WhatsAppIcon } from "./icons";
 import { waMeLink } from "@/lib/whatsapp-link";
 
-export function SiteFooter() {
+export function SiteFooter({ whatsappNumber }: { whatsappNumber: string }) {
   return (
     <footer className="mt-20 bg-brand-900 text-brand-50">
       <div className="container-page grid gap-10 py-12 md:grid-cols-2 md:py-16 xl:grid-cols-4">
@@ -30,11 +30,13 @@ export function SiteFooter() {
           <h3 className="text-sm font-semibold text-sun-400">Contact</h3>
           <ul className="mt-4 space-y-3 text-sm">
             <li className="flex items-start gap-2"><PinIcon className="mt-0.5 shrink-0" width={16} height={16} /> Leicester City, United Kingdom</li>
-            <li>
-              <a href={waMeLink("447312159269", "Hello Amahkel Cuisine!")} target="_blank" rel="noopener" className="flex items-center gap-2 hover:text-sun-400">
-                <WhatsAppIcon width={16} height={16} /> +44 7312 159269
-              </a>
-            </li>
+            {whatsappNumber && (
+              <li>
+                <a href={waMeLink(whatsappNumber, "Hello Amahkel Cuisine!")} target="_blank" rel="noopener" className="flex items-center gap-2 hover:text-sun-400">
+                  <WhatsAppIcon width={16} height={16} /> +{whatsappNumber}
+                </a>
+              </li>
+            )}
           </ul>
         </div>
       </div>

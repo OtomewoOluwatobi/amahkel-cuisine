@@ -48,7 +48,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `ADMIN_SESSION_SECRET` | **yes** | Random string, 16 characters or more (64 hex recommended). Signs the admin session cookie. |
 | `NEXT_PUBLIC_SITE_URL` | recommended | Public URL: `https://amahkelcuisine.com` in production. Used for social previews and links. |
 | `DATABASE_URL` | **yes** | Postgres connection string. Uploaded dish photos are stored in the same database. |
-| `ADMIN_WHATSAPP_NUMBER` | no | Number that receives order alerts and wa.me messages. Default `447312159269`. |
+| `ADMIN_WHATSAPP_NUMBER` | no | Number that receives WhatsApp API order alerts. No committed default. |
+| `PUBLIC_WHATSAPP_NUMBER` | no | Public business contact used for customer WhatsApp links when no number is saved in Admin → Settings. |
 | `WHATSAPP_PROVIDER` | no | `meta`, `twilio` or `none` (default). |
 | `WHATSAPP_CLOUD_TOKEN` | for `meta` | Permanent access token (System User token) from Meta Business. |
 | `WHATSAPP_PHONE_NUMBER_ID` | for `meta` | The *Phone number ID* of your WhatsApp Business sender (not the number itself). |
@@ -84,11 +85,11 @@ The variables are: `{{1}}` order reference, `{{2}}` customer name, `{{3}}` total
 - **Meta Cloud API:** create the template in WhatsApp Manager, then set `WHATSAPP_TEMPLATE_NAME` (and `WHATSAPP_TEMPLATE_LANG`). Without a template, a plain text message is sent.
 - **Twilio:** create a Content Template with the same 4 variables, then set `TWILIO_CONTENT_SID`. Without it, a plain `Body` is sent. That's fine in the Twilio sandbox once the admin phone has joined it.
 
-Note: the sending number must be a WhatsApp Business API number (Meta or Twilio). It can't be the same number as the admin's personal WhatsApp on +44 7312 159269.
+Note: the sending number must be a WhatsApp Business API number (Meta or Twilio). Set the API recipient with `ADMIN_WHATSAPP_NUMBER` or in Admin → Settings.
 
 ### The wa.me fallback (works with no setup)
 
-- After checkout, the customer sees a **"Send my order on WhatsApp"** button that opens a chat to +44 7312 159269 with the order pre-filled.
+- After checkout, the customer sees a **"Send my order on WhatsApp"** button when a public contact is configured.
 - In admin, **Open in WhatsApp (wa.me)** opens the full order message, and **Message customer** opens a chat with the customer.
 
 ---
@@ -102,7 +103,7 @@ Note: the sending number must be a WhatsApp Business API number (Meta or Twilio)
    - **Date** at least 2 days ahead (London time) for the 48-hour notice, plus a time slot
    - The customer must confirm they understand that **payment must be confirmed before the order is placed**
    - Prices always come from the database, never from the browser.
-3. The order is saved as **Awaiting payment** and the admin gets a WhatsApp alert. The customer gets a private order page at `/order/<ref>?t=<token>` with payment instructions.
+3. The order is saved as **Awaiting payment** and the admin gets a WhatsApp alert. The customer gets a private order page; the single-use checkout token is exchanged for a 30-day HttpOnly cookie and removed from the visible URL.
 4. The admin confirms payment and moves the order along: **Awaiting payment → Payment confirmed → Preparing → Ready → Out for delivery → Completed**, or **Cancelled**. Every change goes into the order's history, and the customer's order page shows the current status.
 
 Extras (pomo, smoked fish, dried fish, smoked turkey, smoked chicken) start **without a price** because the flyer doesn't list one. They show as "price confirmed on WhatsApp", and the order is flagged so the admin agrees the cost before taking payment. Set prices in **Admin → Extras** to have them added to the total automatically.

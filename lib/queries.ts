@@ -234,6 +234,22 @@ export async function getOrderByRefAndToken(ref: string, token: string): Promise
   return getOrderById(row.id);
 }
 
+export async function exchangeOrderViewToken(ref: string, token: string): Promise<string | null> {
+  const sql = await getDb();
+  const [row] = await sql<{ id: number; view_token: string }[]>`SELECT id, view_token FROM orders WHERE ref = ${ref}`;
+  if (!row) return null;
+  const stored = Buffer.from(row.view_token);
+  const provided = Buffer.from(token);
+  if (stored.length !== provided.length || !crypto.timingSafeEqual(stored, provided)) return null;
+
+  const replacement = crypto.randomBytes(16).toString("hex");
+  const [updated] = await sql<{ id: number }[]>`
+    UPDATE orders SET view_token = ${replacement}
+    WHERE id = ${row.id} AND view_token = ${token}
+    RETURNING id`;
+  return updated ? replacement : null;
+}
+
 export async function listOrders(opts: { status?: string; q?: string; limit?: number; offset?: number }) {
   const sql = await getDb();
   const conds: ReturnType<typeof sql>[] = [];

@@ -91,7 +91,7 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
         return;
       }
       clear();
-      router.push(`/order/${data.ref}?t=${data.token}&new=1`);
+      router.push(`/order/${data.ref}/access?t=${data.token}&new=1`);
     } catch {
       setFormError("We couldn't reach the server. Check your connection and try again.");
       setSubmitting(false);

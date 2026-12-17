@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { CheckIcon, WhatsAppIcon } from "@/components/icons";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDate, slotLabel } from "@/lib/dates";
@@ -9,13 +11,18 @@ import { getOrderByRefAndToken } from "@/lib/queries";
 import { bankDetails, whatsappNumber } from "@/lib/site";
 import { formatUkMobile } from "@/lib/validation";
 import { waMeLink } from "@/lib/whatsapp-link";
+import { ORDER_REF_PATTERN, orderViewCookieName } from "@/lib/order-view";
 
 export const metadata: Metadata = { title: "Your order", robots: { index: false } };
+export const dynamic = "force-dynamic";
 
 export default async function OrderPage({ params, searchParams }: { params: Promise<{ ref: string }>; searchParams: Promise<{ t?: string; new?: string }> }) {
   const { ref } = await params;
   const { t, new: isNew } = await searchParams;
-  const order = await getOrderByRefAndToken(ref, t ?? "");
+  if (!ORDER_REF_PATTERN.test(ref)) notFound();
+  if (t) redirect(`/order/${ref}/access?t=${encodeURIComponent(t)}${isNew ? "&new=1" : ""}`);
+  const token = (await cookies()).get(orderViewCookieName(ref))?.value ?? "";
+  const order = await getOrderByRefAndToken(ref, token);
   if (!order) notFound();
 
   const bank = await bankDetails();
@@ -64,10 +71,14 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             ) : (
               <p className="mt-3 text-sm text-neutral-700">We'll send our payment details on WhatsApp. Please use <strong>{order.ref}</strong> as your payment reference.</p>
             )}
-            <a href={waMeLink(waNumber, waText)} target="_blank" rel="noopener" className="btn-wa mt-5 w-full py-3 sm:w-auto">
-              <WhatsAppIcon /> Send my order on WhatsApp
-            </a>
-            <p className="mt-2 text-xs text-neutral-500">Speeds things up: sends your order summary straight to us.</p>
+            {waNumber && (
+              <>
+                <a href={waMeLink(waNumber, waText)} target="_blank" rel="noopener" className="btn-wa mt-5 w-full py-3 sm:w-auto">
+                  <WhatsAppIcon /> Send my order on WhatsApp
+                </a>
+                <p className="mt-2 text-xs text-neutral-500">Speeds things up: sends your order summary straight to us.</p>
+              </>
+            )}
           </div>
         )}
 

@@ -35,9 +35,11 @@ export default async function HomePage() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/menu" className="btn-sun">Browse the menu</Link>
-              <a href={waMeLink(waNumber, "Hello Amahkel Cuisine, I'd like to make an enquiry.")} target="_blank" rel="noopener" className="btn border border-white/40 text-white hover:bg-white/10">
-                <WhatsAppIcon /> Chat on WhatsApp
-              </a>
+              {waNumber && (
+                <a href={waMeLink(waNumber, "Hello Amahkel Cuisine, I'd like to make an enquiry.")} target="_blank" rel="noopener" className="btn border border-white/40 text-white hover:bg-white/10">
+                  <WhatsAppIcon /> Chat on WhatsApp
+                </a>
+              )}
             </div>
             <p className="mt-6 text-sm text-brand-100/70">Please order at least 48 hours ahead.</p>
           </div>

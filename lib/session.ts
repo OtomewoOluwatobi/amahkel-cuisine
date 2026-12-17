@@ -7,16 +7,19 @@ async function hmac(data: string, secret: string) {
   return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function signSessionValue(exp: number, secret: string) {
-  return `${exp}.${await hmac(`admin:${exp}`, secret)}`;
+export async function signSessionValue(exp: number, secret: string, passwordVersion = "") {
+  return `${exp}.${passwordVersion}.${await hmac(`admin:${exp}:${passwordVersion}`, secret)}`;
 }
 
-export async function verifySessionValue(value: string | undefined, secret: string) {
+export async function verifySessionValue(value: string | undefined, secret: string, passwordVersion?: string) {
   if (!value) return false;
-  const [expStr, sig] = value.split(".");
+  const parts = value.split(".");
+  if (parts.length !== 3) return false;
+  const [expStr, sessionPasswordVersion, sig] = parts;
   const exp = Number(expStr);
-  if (!exp || !sig || exp < Date.now()) return false;
-  const expected = await hmac(`admin:${exp}`, secret);
+  if (!exp || sessionPasswordVersion === undefined || !sig || exp < Date.now()) return false;
+  if (passwordVersion !== undefined && sessionPasswordVersion !== passwordVersion) return false;
+  const expected = await hmac(`admin:${exp}:${sessionPasswordVersion}`, secret);
   if (expected.length !== sig.length) return false;
   let diff = 0;
   for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ expected.charCodeAt(i);

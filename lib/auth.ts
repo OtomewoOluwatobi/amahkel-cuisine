@@ -37,7 +37,7 @@ export async function checkPassword(input: string) {
 
 export async function startSession() {
   const exp = Date.now() + SESSION_HOURS * 3600_000;
-  const value = await signSessionValue(exp, process.env.ADMIN_SESSION_SECRET!);
+  const value = await signSessionValue(exp, process.env.ADMIN_SESSION_SECRET!, await currentPasswordVersion());
   (await cookies()).set(SESSION_COOKIE, value, {
     httpOnly: true,
     sameSite: "lax",
@@ -55,7 +55,12 @@ export async function isAdmin() {
   const secret = process.env.ADMIN_SESSION_SECRET;
   if (!secret) return false;
   const value = (await cookies()).get(SESSION_COOKIE)?.value;
-  return verifySessionValue(value, secret);
+  return verifySessionValue(value, secret, await currentPasswordVersion());
+}
+
+async function currentPasswordVersion() {
+  const credential = await getSetting("admin_password_hash") || process.env.ADMIN_PASSWORD || "";
+  return crypto.createHash("sha256").update(credential).digest("hex");
 }
 
 /** Call at the top of every admin page and server action. */

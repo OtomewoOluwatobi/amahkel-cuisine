@@ -3,21 +3,28 @@ import { checkoutSchema } from "@/lib/validation";
 import { createOrder, getOrderById, OrderError } from "@/lib/queries";
 import { audit } from "@/lib/audit";
 import { notifyAdminOfOrder } from "@/lib/whatsapp";
-
-// Light per-IP throttle: 10 orders per hour.
-const hits = new Map<string, number[]>();
-function throttled(ip: string) {
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 3600_000);
-  recent.push(now);
-  hits.set(ip, recent);
-  return recent.length > 10;
-}
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { getClientIp, isSameSiteMutation } from "@/lib/request-security";
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
-  if (throttled(ip)) {
-    await audit({ method: "POST", action: "order_throttled", actor: "anonymous", entity: "order", summary: "Order blocked: too many requests" });
+  if (!isSameSiteMutation(req)) {
+    return NextResponse.json({ error: "Cross-site requests aren't allowed." }, { status: 403 });
+  }
+
+  const ip = getClientIp(req.headers);
+  let limited: boolean;
+  try {
+    limited = await consumeRateLimit("orders", ip, 10, 3600_000);
+  } catch (err) {
+    console.error("[orders] rate limit unavailable", err);
+    return NextResponse.json({ error: "Orders are temporarily unavailable. Please try again shortly." }, { status: 503 });
+  }
+  if (limited) {
+    try {
+      await audit({ method: "POST", action: "order_throttled", actor: "anonymous", entity: "order", summary: "Order blocked: too many requests" });
+    } catch (err) {
+      console.error("[orders] throttle audit failed", err);
+    }
     return NextResponse.json({ error: "Too many orders from this connection. Please message us on WhatsApp." }, { status: 429 });
   }
 
@@ -28,9 +35,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 
-  // Honeypot: bots fill the hidden "company" field. Pretend success without saving.
-  if (body && typeof body === "object" && (body as { company?: string }).company) {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  // Honeypot: bots fill the hidden "company" field. Return a fake order without saving.
+  if (body && typeof body === "object" && "company" in body && body.company) {
+    return NextResponse.json({ ref: "000000", token: "0".repeat(32) }, { status: 201 });
   }
 
   const parsed = checkoutSchema.safeParse(body);

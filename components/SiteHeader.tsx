@@ -15,7 +15,7 @@ const NAV = [
   { href: "/#how-it-works", label: "How it works" },
 ];
 
-export function SiteHeader() {
+export function SiteHeader({ whatsappNumber }: { whatsappNumber: string }) {
   const { count, ready } = useCart();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -26,9 +26,11 @@ export function SiteHeader() {
       <div className="hidden bg-brand-900 text-xs text-brand-50 md:block">
         <div className="container-page flex items-center justify-between py-2">
           <span>Order at least 48 hours ahead · Delivery in Leicester &amp; across the UK</span>
-          <a href={waMeLink("447312159269")} target="_blank" rel="noopener" className="flex items-center gap-1.5 font-semibold hover:text-sun-400">
-            <WhatsAppIcon width={14} height={14} /> +44 7312 159269
-          </a>
+          {whatsappNumber && (
+            <a href={waMeLink(whatsappNumber)} target="_blank" rel="noopener" className="flex items-center gap-1.5 font-semibold hover:text-sun-400">
+              <WhatsAppIcon width={14} height={14} /> +{whatsappNumber}
+            </a>
+          )}
         </div>
       </div>
       <div className="container-page flex h-[72px] items-center justify-between gap-4 md:h-20">

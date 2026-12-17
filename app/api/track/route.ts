@@ -1,28 +1,37 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { recordView } from "@/lib/analytics";
-
-const hits = new Map<string, { n: number; at: number }>();
-function limited(ip: string) {
-  const now = Date.now();
-  const h = hits.get(ip);
-  if (!h || now - h.at > 60_000) {
-    hits.set(ip, { n: 1, at: now });
-    return false;
-  }
-  return ++h.n > 90;
-}
+import { normalisePath, recordView } from "@/lib/analytics";
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { getClientIp, isSameSiteMutation } from "@/lib/request-security";
 
 const decode = (v: string | null) => {
   try { return v ? decodeURIComponent(v) : ""; } catch { return v ?? ""; }
 };
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || req.headers.get("x-real-ip") || "local";
-  if (limited(ip)) return new NextResponse(null, { status: 429 });
+  if (!isSameSiteMutation(req)) return NextResponse.json({ error: "Cross-site requests aren't allowed." }, { status: 403 });
+
+  const ip = getClientIp(req.headers);
+  let limited: boolean;
   try {
-    const body = (await req.json()) as { path?: unknown; referrer?: unknown };
+    limited = await consumeRateLimit("analytics", ip, 90, 60_000);
+  } catch (err) {
+    console.error("[track] rate limit unavailable", err);
+    return NextResponse.json({ error: "Analytics are temporarily unavailable." }, { status: 503 });
+  }
+  if (limited) return new NextResponse(null, { status: 429 });
+
+  let body: { path?: unknown; referrer?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+  if (!body || typeof body !== "object" || typeof body.path !== "string" || !normalisePath(body.path)) {
+    return NextResponse.json({ error: "Invalid page path." }, { status: 400 });
+  }
+  try {
     await recordView({
-      path: typeof body.path === "string" ? body.path : "",
+      path: body.path,
       referrer: typeof body.referrer === "string" ? body.referrer.slice(0, 300) : "",
       ip,
       ua: req.headers.get("user-agent") ?? "",
@@ -32,6 +41,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error("[track] failed", err);
+    return NextResponse.json({ error: "Could not record this page view." }, { status: 500 });
   }
   return new NextResponse(null, { status: 204 });
 }

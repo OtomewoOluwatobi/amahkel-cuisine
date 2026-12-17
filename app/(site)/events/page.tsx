@@ -58,7 +58,8 @@ export default async function EventsPage() {
   });
 
   const enquiry = "Hello Amahkel Cuisine, I'd like a quote for an event.\n\nEvent date: \nNumber of guests: \nLocation (postcode): \nDishes I'm interested in: ";
-  const waHref = waMeLink(await whatsappNumber(), enquiry);
+  const waNumber = await whatsappNumber();
+  const waHref = waNumber ? waMeLink(waNumber, enquiry) : "";
 
   const stats = [
     { icon: <CalendarIcon />, label: `${SITE.noticeHours}h notice` },
@@ -98,7 +99,7 @@ export default async function EventsPage() {
             ))}
           </ul>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href={waHref} target="_blank" rel="noopener" className="btn-wa"><WhatsAppIcon /> Get a quote on WhatsApp</a>
+            {waHref && <a href={waHref} target="_blank" rel="noopener" className="btn-wa"><WhatsAppIcon /> Get a quote on WhatsApp</a>}
             <a href="#trays" className="btn-sun">Browse trays</a>
           </div>
         </div>
@@ -153,7 +154,7 @@ export default async function EventsPage() {
             <h2 className="text-[26px] leading-tight font-semibold md:text-[32px]">Planning something big?</h2>
             <p className="mt-2 text-brand-50/85">Tell us your date and guest numbers and we&apos;ll plan the trays.</p>
           </div>
-          <a href={waHref} target="_blank" rel="noopener" className="btn-wa shrink-0"><WhatsAppIcon /> Get a quote on WhatsApp</a>
+          {waHref && <a href={waHref} target="_blank" rel="noopener" className="btn-wa shrink-0"><WhatsAppIcon /> Get a quote on WhatsApp</a>}
         </div>
       </section>
     </>

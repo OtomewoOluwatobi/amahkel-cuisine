@@ -7,6 +7,7 @@ An ordering website for Amahkel Cuisine, a Nigerian food business in Leicester. 
 - **Customers** don't need an account. They browse the menu, pick a single portion or a 2L / 3L / 4L tray, add extras and check out with their name, UK mobile, email and UK address. They also pick a delivery or pick-up date at least 48 hours ahead.
 - **The admin** gets a **WhatsApp message** for every new order, through the Meta WhatsApp Cloud API or Twilio. There's also a wa.me link that works without either.
 - **The password-protected admin area** at `/admin` handles orders and order status, menu items, sizes and prices, photos, extras and categories.
+- **Vercel Web Analytics** records public page views when enabled in the Vercel project. Admin and private order pages are excluded, and query strings are removed from events. The existing admin visitor dashboard remains separate.
 
 ---
 

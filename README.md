@@ -4,9 +4,9 @@
 
 An ordering website for Amahkel Cuisine, a Nigerian food business in Leicester. It's built with **Next.js 16 (App Router)**, **PostgreSQL** (`postgres`) and **Tailwind CSS 4**.
 
-- **Customers** don't need an account. They browse the menu, pick a single portion or a 2L / 3L / 4L tray, add extras and check out with their name, UK mobile, email and UK address. They also pick a delivery or pick-up date at least 48 hours ahead.
+- **Customers** don't need an account. They browse or search the menu and event trays, with eight dishes per page by default, pick a single portion or a 2L / 3L / 4L tray, add extras and check out with their name, UK mobile, email and UK address. They also pick a delivery or pick-up date at least 48 hours ahead.
 - **The admin** gets a **WhatsApp message** for every new order, through the Meta WhatsApp Cloud API or Twilio. There's also a wa.me link that works without either.
-- **The password-protected admin area** at `/admin` handles orders and order status, menu items, sizes and prices, photos, extras and categories.
+- **The password-protected admin area** at `/admin` handles orders and order status, menu items, sizes and prices, optional photos, extras and categories. Menu dishes without photos appear as text-first listings.
 - **Vercel Web Analytics** records public page views when enabled in the Vercel project. Admin and private order pages are excluded, and query strings are removed from events. The existing admin visitor dashboard remains separate.
 
 ---
@@ -105,6 +105,8 @@ Note: the sending number must be a WhatsApp Business API number (Meta or Twilio)
    - Prices always come from the database, never from the browser.
 3. The order is saved as **Awaiting payment** and the admin gets a WhatsApp alert. The customer gets a private order page; the single-use checkout token is exchanged for a 30-day HttpOnly cookie and removed from the visible URL.
 4. The admin confirms payment and moves the order along: **Awaiting payment → Payment confirmed → Preparing → Ready → Out for delivery → Completed**, or **Cancelled**. Every change goes into the order's history, and the customer's order page shows the current status.
+
+If checkout cannot confirm a submission, retry with the same details in the same browser tab. The submission key prevents another order from being created if the first request succeeded. If details need changing, or the confirmation page cannot be opened, contact the business before submitting a new order. Admins should check **Orders** before asking a customer to retry. Notification or audit failures are logged separately and do not undo a saved order; check pending or failed notifications in admin.
 
 Extras (pomo, smoked fish, dried fish, smoked turkey, smoked chicken) start **without a price** because the flyer doesn't list one. They show as "price confirmed on WhatsApp", and the order is flagged so the admin agrees the cost before taking payment. Set prices in **Admin → Extras** to have them added to the total automatically.
 

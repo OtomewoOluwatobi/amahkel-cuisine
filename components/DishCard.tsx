@@ -13,78 +13,62 @@ export type PublicDish = {
   variants: { id: number; label: string; price_pence: number }[];
 };
 
-const short = (label: string) => label.replace(" portion", "").replace(" tray", "");
-
 export function DishCard({ dish, featured = false }: { dish: PublicDish; featured?: boolean }) {
   const { add } = useCart();
   const [variantId, setVariantId] = useState(dish.variants[0]?.id);
   const [qty, setQty] = useState(1);
   const selected = dish.variants.find((v) => v.id === variantId) ?? dish.variants[0];
-  const hasTrays = dish.variants.some((v) => v.label.includes("tray"));
 
   return (
-    <article className={`group flex flex-col ${featured ? "" : "menu-dish-card"}`}>
-      <div className={`menu-dish-image relative overflow-hidden rounded-2xl ${featured ? "aspect-[1/0.95]" : "aspect-[1/0.82]"}`}>
-        <DishImage
-          src={dish.image_url}
-          name={dish.image_url ? dish.name : ""}
-          className={`transition duration-300 ease-out ${featured ? "group-hover:scale-[1.03]" : ""}`}
-        />
-        {(featured || hasTrays) && (
-          <span className="badge-float absolute top-3 left-3">{featured ? "Customer favourite" : "Party trays"}</span>
-        )}
-      </div>
-
-      <div className={`flex flex-1 flex-col pt-3 ${featured ? "" : "px-1 pb-1 pt-4"}`}>
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="text-[15px] leading-snug font-semibold text-neutral-900">{dish.name}</h3>
-          <p className="shrink-0 text-[15px] text-neutral-900">
-            <span className="font-semibold">{formatGBP(selected.price_pence)}</span>
-          </p>
+    <article className="order-card flex h-full min-w-0 flex-col p-5">
+        <div className="flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            {featured && <span className="mb-2 inline-flex rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">Customer favourite</span>}
+            <h3 className="text-lg leading-snug font-semibold text-neutral-900">{dish.name}</h3>
+            {dish.description && <p className="mt-1 text-sm leading-relaxed text-neutral-600">{dish.description}</p>}
+          </div>
+          {dish.image_url && (
+            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl">
+              <DishImage src={dish.image_url} name={dish.name} />
+            </div>
+          )}
         </div>
-        {dish.description && <p className="mt-0.5 line-clamp-2 text-sm text-neutral-500">{dish.description}</p>}
 
-        <div className="mt-auto pt-3">
+        <div className="mt-4 border-t border-neutral-200 pt-4">
           {dish.variants.length > 1 ? (
             <fieldset>
-              <legend className="sr-only">Choose a size for {dish.name}</legend>
+              <legend className="mb-2 text-sm font-medium text-neutral-700">Choose a size <span className="sr-only">for {dish.name}</span></legend>
               <div className="flex flex-wrap gap-2">
                 {dish.variants.map((v) => (
                   <label
                     key={v.id}
-                    className={`inline-flex min-h-9 cursor-pointer items-center rounded-full border px-3 text-[13px] transition duration-200 ${
-                      v.id === selected.id ? "border-neutral-900 bg-neutral-900 font-medium text-white" : "border-neutral-200 text-neutral-900 hover:border-neutral-900"
+                    className={`inline-flex min-h-11 cursor-pointer items-center rounded-lg border px-3 text-sm transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-500 ${
+                      v.id === selected.id ? "border-brand-700 bg-brand-50 font-semibold text-brand-900" : "border-neutral-200 text-neutral-900 hover:border-brand-700"
                     }`}
                   >
                     <input type="radio" className="sr-only" name={`size-${dish.id}`} checked={v.id === selected.id} onChange={() => setVariantId(v.id)} />
-                    {short(v.label)}
+                    {v.label} <span className="ml-2">{formatGBP(v.price_pence)}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
           ) : (
-            <p className="text-[13px] text-neutral-500">{selected.label}</p>
+            <p className="text-sm text-neutral-700">{selected.label} <span className="ml-1 font-semibold text-neutral-900">{formatGBP(selected.price_pence)}</span></p>
           )}
+        </div>
 
-          <div className="mt-3 flex items-center gap-2">
-            <div className="flex h-11 items-center rounded-full border border-neutral-400">
-              <button type="button" className="grid h-11 w-10 place-items-center rounded-l-full text-lg text-neutral-900 hover:bg-neutral-100 disabled:text-neutral-400" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Decrease quantity">−</button>
+        <div className="mt-auto pt-4">
+          <div className="flex flex-wrap items-center gap-3 border-t border-neutral-200 pt-4">
+            <div className="flex h-11 items-center rounded-lg border border-neutral-200">
+              <button type="button" className="grid h-11 w-10 place-items-center rounded-l-lg text-lg hover:bg-neutral-100 disabled:text-neutral-400" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label={`Decrease quantity of ${dish.name}`}>−</button>
               <span className="w-6 text-center text-sm font-medium" aria-live="polite">{qty}</span>
-              <button type="button" className="grid h-11 w-10 place-items-center rounded-r-full text-lg text-neutral-900 hover:bg-neutral-100" onClick={() => setQty((q) => Math.min(50, q + 1))} aria-label="Increase quantity">+</button>
+              <button type="button" className="grid h-11 w-10 place-items-center rounded-r-lg text-lg hover:bg-neutral-100 disabled:text-neutral-400" disabled={qty >= 50} onClick={() => setQty((q) => Math.min(50, q + 1))} aria-label={`Increase quantity of ${dish.name}`}>+</button>
             </div>
-            <button
-              type="button"
-              className="btn-primary flex-1 px-3"
-              onClick={() => {
-                add(selected.id, qty);
-                setQty(1);
-              }}
-            >
-              Add · {formatGBP(selected.price_pence * qty)}
+            <button type="button" className="btn-primary flex-1 px-4" aria-label={`Add ${qty} ${dish.name}, ${selected.label}, to cart for ${formatGBP(selected.price_pence * qty)}`} onClick={() => { add(selected.id, qty); setQty(1); }}>
+              Add to cart · {formatGBP(selected.price_pence * qty)}
             </button>
           </div>
         </div>
-      </div>
     </article>
   );
 }

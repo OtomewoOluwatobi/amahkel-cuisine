@@ -72,6 +72,10 @@ CREATE TABLE IF NOT EXISTS orders (
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout_key_hash TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout_payload_hash TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout_token TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_checkout_key ON orders(checkout_key_hash);
 
 CREATE TABLE IF NOT EXISTS order_items (
   id SERIAL PRIMARY KEY,
@@ -182,6 +186,16 @@ async function seed(tx: Tx) {
   }
 }
 
+async function ensureSchema(sql: Sql) {
+  // The advisory lock stops concurrent cold starts from creating the schema or seeding twice.
+  await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(727401)`;
+    await tx.unsafe(SCHEMA);
+    const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM categories`;
+    if (n === 0) await seed(tx);
+  });
+}
+
 async function open(): Promise<Sql> {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set. Add your Postgres connection string to the environment.");
@@ -194,25 +208,28 @@ async function open(): Promise<Sql> {
     idle_timeout: 20,
     onnotice: () => {},
   });
-  // The advisory lock stops concurrent cold starts from creating the schema or seeding twice.
-  await sql.begin(async (tx) => {
-    await tx`SELECT pg_advisory_xact_lock(727401)`;
-    await tx.unsafe(SCHEMA);
-    const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM categories`;
-    if (n === 0) await seed(tx);
-  });
+  await ensureSchema(sql);
   return sql;
 }
 
-const g = globalThis as unknown as { __amahkelDb?: Promise<Sql> };
+const g = globalThis as unknown as { __amahkelDb?: Promise<Sql>; __amahkelDbSchema?: string };
 
 /** Shared Postgres client. The schema is created and the menu seeded on first use. */
 export function getDb(): Promise<Sql> {
-  if (!g.__amahkelDb) {
-    g.__amahkelDb = open().catch((err) => {
-      g.__amahkelDb = undefined;
+  if (!g.__amahkelDb || g.__amahkelDbSchema !== SCHEMA) {
+    const previous = g.__amahkelDb;
+    g.__amahkelDbSchema = SCHEMA;
+    const pending = (previous ? previous.then(async (sql) => {
+      await ensureSchema(sql);
+      return sql;
+    }) : open()).catch((err) => {
+      if (g.__amahkelDb === pending) {
+        g.__amahkelDb = undefined;
+        g.__amahkelDbSchema = undefined;
+      }
       throw err;
     });
+    g.__amahkelDb = pending;
   }
   return g.__amahkelDb;
 }

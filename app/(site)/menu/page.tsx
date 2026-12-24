@@ -14,23 +14,26 @@ export default async function MenuPage() {
   return (
     <>
       <section className="overflow-hidden bg-brand-900 text-white">
-        <div className="container-page grid items-center gap-8 py-8 md:grid-cols-[1.05fr_.95fr] md:gap-12 md:py-12">
+        <div className="container-page grid items-start gap-5 py-7 md:grid-cols-[1.05fr_.95fr] md:gap-12 md:py-10">
           <div className="relative z-10">
             <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-sm text-brand-100">
               <span className="h-2 w-2 rounded-full bg-sun-500" />
               Cooked fresh in Leicester
             </p>
-            <h1 className="mt-5 max-w-xl text-[38px] leading-[1.06] font-semibold tracking-[-0.03em] md:text-[48px] xl:text-[56px]">
+            <h1 className="mt-4 max-w-xl text-[32px] leading-[1.06] font-semibold tracking-[-0.03em] md:text-[42px] xl:text-[48px]">
               Nigerian favourites, made for your table.
             </h1>
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-brand-50/80 md:text-lg">
+            <p className="mt-3 max-w-xl text-base leading-relaxed text-brand-50/80 md:text-lg">
               Find a dish for today or a spread to share. Order single portions or party trays in 2L, 3L and 4L sizes.
             </p>
-            <p className="mt-5 text-sm text-brand-200">
+            <p className="mt-4 text-sm text-brand-200">
               {dishCount} dishes to explore <span className="px-2 text-sun-500">·</span> Please order at least 48 hours ahead
             </p>
           </div>
-          <MenuSizeGuide />
+          <details className="rounded-2xl border border-white/15 bg-white/5">
+            <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-white">View portion and tray sizes</summary>
+            <MenuSizeGuide />
+          </details>
         </div>
       </section>
       <MenuBrowser

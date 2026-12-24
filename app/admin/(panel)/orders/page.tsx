@@ -54,47 +54,37 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <div className="card mt-6 p-10 text-center text-neutral-500">No orders found.</div>
       ) : (
         <>
-          {/* Mobile cards */}
-          <ul className="mt-6 space-y-3 md:hidden">
+          <ul className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {rows.map((o) => (
               <li key={o.id}>
-                <Link href={`/admin/orders/${o.id}`} className="card block p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-semibold text-brand-900">{o.ref}</span>
+                <Link href={`/admin/orders/${o.id}`} className="order-card flex h-full flex-col p-5 hover:border-brand-500">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-neutral-900">{o.customer_name}</p>
+                      <p className="mt-1 font-mono text-xs font-semibold text-brand-800">{o.ref}</p>
+                    </div>
                     <StatusBadge status={o.status} />
                   </div>
-                  <p className="mt-1 font-semibold">{o.customer_name}</p>
-                  <p className="text-sm text-neutral-600">{o.item_count} items · {formatGBP(o.subtotal_pence)} · {o.fulfilment === "delivery" ? "Delivery" : "Pick-up"} {formatDate(o.required_date)}</p>
+                  <div className="mt-4 space-y-1 border-t border-neutral-200 pt-4 text-sm text-neutral-600">
+                    <p>Placed {formatDateTime(o.created_at)}</p>
+                    <p>{o.fulfilment === "delivery" ? (o.delivery_zone === "leicester" ? "Delivery · Leicester" : "Delivery · UK") : "Pick-up"} · {formatDate(o.required_date)}</p>
+                    <p>{formatUkMobile(o.phone)} · {o.postcode}</p>
+                  </div>
+                  <div className="mt-auto pt-4">
+                    <div className="flex items-end justify-between gap-3 border-t border-neutral-200 pt-4">
+                      <div>
+                        <p className="text-sm text-neutral-700">{o.item_count} {o.item_count === 1 ? "item" : "items"}</p>
+                        <p className="mt-1 text-xs text-neutral-500">
+                          WhatsApp: {o.notify_status === "sent" ? <span className="text-brand-700">Sent</span> : o.notify_status === "failed" ? <span className="text-chili-600">Failed</span> : o.notify_status === "pending" ? "Pending" : "Off"}
+                        </p>
+                      </div>
+                      <p className="text-lg font-semibold whitespace-nowrap text-brand-800">{formatGBP(o.subtotal_pence)}{o.has_unpriced_extras ? "+" : ""}</p>
+                    </div>
+                  </div>
                 </Link>
               </li>
             ))}
           </ul>
-          {/* Desktop table */}
-          <div className="card mt-6 hidden overflow-hidden md:block">
-            <table className="w-full text-sm">
-              <thead className="border-b border-neutral-200 bg-neutral-50 text-left text-xs font-medium text-neutral-500">
-                <tr>
-                  <th className="px-4 py-3">Order</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3">For</th>
-                  <th className="px-4 py-3 text-right">Total</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">WhatsApp</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-100">
-                {rows.map((o) => (
-                  <tr key={o.id} className="hover:bg-brand-50/40">
-                    <td className="px-4 py-3">
-                      <Link href={`/admin/orders/${o.id}`} className="font-mono font-semibold text-brand-800 hover:underline">{o.ref}</Link>
-                      <p className="text-xs text-neutral-500">{formatDateTime(o.created_at)}</p>
-                    </td>
-                    <td className="px-4 py-3"><p className="font-semibold">{o.customer_name}</p><p className="text-xs text-neutral-500">{formatUkMobile(o.phone)} · {o.postcode}</p></td>
-                    <td className="px-4 py-3"><p>{formatDate(o.required_date)}</p><p className="text-xs text-neutral-500">{o.fulfilment === "delivery" ? (o.delivery_zone === "leicester" ? "Delivery · Leicester" : "Delivery · UK") : "Pick-up"}</p></td>
-                    <td className="px-4 py-3 text-right font-semibold">{formatGBP(o.subtotal_pence)}{o.has_unpriced_extras ? "+" : ""}<p className="text-xs font-normal text-neutral-500">{o.item_count} items</p></td>
-                    <td className="px-4 py-3"><StatusBadge status={o.status} /></td>
-                    <td className="px-4 py-3 text-xs">{o.notify_status === "sent" ? <span className="text-brand-700">✓ Sent</span> : o.notify_status === "failed" ? <span className="text-chili-600">Failed</span> : <span className="text-neutral-400">Off</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
           {pages > 1 && (
             <div className="mt-4 flex items-center justify-between text-sm">
               <span className="text-neutral-500">Page {page} of {pages} · {total} orders</span>

@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { DishImage } from "@/components/DishImage";
+import { Pagination } from "@/components/Pagination";
 import { CheckIcon, PlusCircleIcon, SearchIcon } from "@/components/icons";
+import { paginateList } from "@/lib/menu-pagination";
 import { formatGBP } from "@/lib/money";
 import { TRAY_SIZES, type TrayCategory, type TrayDish, type TraySize } from "@/lib/trays";
 
@@ -17,7 +19,10 @@ export function TrayPriceExplorer({ categories }: { categories: TrayCategory[] }
   const [size, setSize] = useState<Size>("3L");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("menu");
+  const [requestedPage, setRequestedPage] = useState(0);
+  const [pageSize, setPageSize] = useState(8);
   const [justAdded, setJustAdded] = useState<number | null>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
 
   const all = useMemo(() => categories.flatMap((c) => c.dishes.map((d) => ({ ...d, category: c.name, catId: c.id }))), [categories]);
 
@@ -33,7 +38,17 @@ export function TrayPriceExplorer({ categories }: { categories: TrayCategory[] }
     return list;
   }, [all, cat, q, sort, size]);
 
+  const { visible, total, page } = useMemo(
+    () => paginateList(rows, requestedPage, pageSize),
+    [rows, requestedPage, pageSize],
+  );
   const maxPrice = Math.max(1, ...all.map((d) => d.prices[size]?.pence ?? 0));
+
+  const changePage = (nextPage: number) => {
+    setRequestedPage(nextPage);
+    resultsRef.current?.focus({ preventScroll: true });
+    resultsRef.current?.scrollIntoView();
+  };
 
   const onAdd = (d: TrayDish) => {
     const v = d.prices[size];
@@ -53,12 +68,12 @@ export function TrayPriceExplorer({ categories }: { categories: TrayCategory[] }
           <input
             type="search"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => { setQ(e.target.value); setRequestedPage(0); }}
             placeholder="Search jollof, egusi, asun…"
             className="min-h-12 w-full bg-transparent px-3 text-[15px] placeholder:text-neutral-500 focus:outline-none"
           />
         </label>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div role="radiogroup" aria-label="Tray size" className="relative grid grid-cols-3 rounded-full bg-neutral-100 p-1">
             <span
               aria-hidden
@@ -79,7 +94,7 @@ export function TrayPriceExplorer({ categories }: { categories: TrayCategory[] }
             ))}
           </div>
           <label className="sr-only" htmlFor="tray-sort">Sort</label>
-          <select id="tray-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="min-h-11 rounded-full border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-900">
+          <select id="tray-sort" value={sort} onChange={(e) => { setSort(e.target.value as Sort); setRequestedPage(0); }} className="min-h-11 rounded-full border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-900">
             <option value="menu">Menu order</option>
             <option value="low">Price: low to high</option>
             <option value="high">Price: high to low</option>
@@ -94,7 +109,7 @@ export function TrayPriceExplorer({ categories }: { categories: TrayCategory[] }
             key={c.id}
             type="button"
             aria-pressed={cat === c.id}
-            onClick={() => setCat(c.id)}
+            onClick={() => { setCat(c.id); setRequestedPage(0); }}
             className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition ${
               cat === c.id ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-900 hover:border-neutral-900"
             }`}
@@ -106,41 +121,44 @@ export function TrayPriceExplorer({ categories }: { categories: TrayCategory[] }
       </div>
 
       <p className="mt-6 text-sm text-neutral-500" aria-live="polite">
-        Showing {rows.length} {rows.length === 1 ? "dish" : "dishes"} · {size} tray prices
+        {total} {total === 1 ? "dish" : "dishes"} · {size} tray prices
       </p>
 
-      {/* List */}
+      <div ref={resultsRef} tabIndex={-1} role="region" aria-label="Tray results" className="scroll-mt-32 outline-none">
       {rows.length === 0 ? (
         <div className="mt-4 rounded-2xl bg-neutral-50 p-10 text-center">
           <p className="font-semibold text-neutral-900">No trays match &ldquo;{q}&rdquo;</p>
-          <button type="button" className="btn-ghost mt-2" onClick={() => { setQ(""); setCat("all"); }}>Clear filters</button>
+          <button type="button" className="btn-ghost mt-2" onClick={() => { setQ(""); setCat("all"); setRequestedPage(0); }}>Clear filters</button>
         </div>
       ) : (
         <ul className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {rows.map((d) => {
+          {visible.map((d) => {
             const v = d.prices[size];
             const added = justAdded === d.id;
             return (
-              <li key={d.id} className="card flex min-w-0 gap-3 p-3 sm:gap-4 transition-shadow hover:shadow-md">
-                <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl sm:h-28 sm:w-28">
-                  <DishImage src={d.imageUrl} name="" />
+              <li key={d.id} className="order-card flex min-w-0 flex-col p-5">
+                <div className="flex items-start gap-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-neutral-500">{d.category}</p>
+                    <h3 className="text-lg leading-snug font-semibold text-neutral-900">{d.name}</h3>
+                    {d.description && <p className="mt-1 text-sm leading-relaxed text-neutral-600">{d.description}</p>}
+                  </div>
+                  {d.imageUrl && <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl"><DishImage src={d.imageUrl} name={d.name} /></div>}
                 </div>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-neutral-500">{d.category}</p>
-                      <h3 className="truncate text-base font-semibold text-neutral-900">{d.name}</h3>
-                    </div>
+                <div className="mt-4 border-t border-neutral-200 pt-4">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-sm text-neutral-700">{size} tray</p>
                     <p className="text-right text-lg font-semibold whitespace-nowrap text-brand-700">
                       {v ? formatGBP(v.pence) : <span className="text-sm font-medium text-neutral-500">Not in {size}</span>}
                     </p>
                   </div>
-                  <p className="mt-0.5 line-clamp-1 text-sm text-neutral-500">{d.description}</p>
                   <div className="mt-2 h-1.5 rounded-full bg-neutral-100" aria-hidden>
                     <div className="h-full rounded-full bg-sun-500 transition-[width] duration-500 ease-out" style={{ width: `${v ? (v.pence / maxPrice) * 100 : 0}%` }} />
                   </div>
-                  <div className="mt-auto flex items-center justify-end gap-2 pt-2 sm:justify-between">
-                    <div className="hidden gap-1.5 sm:flex">
+                </div>
+                <div className="mt-auto pt-4">
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-neutral-200 pt-4 sm:justify-between">
+                    <div className="hidden flex-wrap gap-1.5 sm:flex">
                       {TRAY_SIZES.map((s) => (
                         <button
                           key={s}
@@ -173,6 +191,15 @@ export function TrayPriceExplorer({ categories }: { categories: TrayCategory[] }
           })}
         </ul>
       )}
+      </div>
+      <Pagination
+        label="Tray pages"
+        total={total}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={changePage}
+        onPageSizeChange={(nextSize) => { setPageSize(nextSize); changePage(0); }}
+      />
     </div>
   );
 }

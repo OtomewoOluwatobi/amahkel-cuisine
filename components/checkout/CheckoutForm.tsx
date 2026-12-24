@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useCart } from "../cart/CartProvider";
 import { formatGBP } from "@/lib/money";
 import { isValidUkPostcode, normalisePostcode, normaliseUkMobile } from "@/lib/validation";
 import { rewardKey, rewardRemaining, type RewardOffer } from "@/lib/rewards";
 import { RewardProgress } from "../cart/RewardProgress";
+import { CHECKOUT_KEY_PATTERN, ORDER_REF_PATTERN, ORDER_TOKEN_PATTERN } from "@/lib/order-view";
 
 type Extra = { id: number; name: string; price_pence: number | null };
 type Errors = Partial<Record<string, string>>;
 
 const FIELDS = ["name", "phone", "email", "addressLine1", "addressLine2", "city", "postcode"] as const;
+const CHECKOUT_KEY = "amahkel-checkout-attempt";
 
 function clientValidate(v: Record<string, string>, agree: boolean, date: string, minDate: string): Errors {
   const e: Errors = {};
@@ -42,6 +44,7 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [honeypot, setHoneypot] = useState("");
+  const submittingRef = useRef(false);
 
   const extrasTotal = extras.reduce((s, e) => s + (e.price_pence ?? 0) * (extraQty[e.id] ?? 0), 0);
   const hasUnpriced = extras.some((e) => e.price_pence === null && (extraQty[e.id] ?? 0) > 0);
@@ -55,6 +58,7 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
 
   async function onSubmit(ev: React.FormEvent) {
     ev.preventDefault();
+    if (submittingRef.current) return;
     setFormError("");
     const errs = clientValidate(values, agree, date, minDate);
     setErrors(errs);
@@ -63,11 +67,17 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
       document.getElementById(`f-${first}`)?.focus();
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     try {
+      let checkoutKey = sessionStorage.getItem(CHECKOUT_KEY);
+      if (!checkoutKey || !CHECKOUT_KEY_PATTERN.test(checkoutKey)) {
+        checkoutKey = crypto.randomUUID();
+        sessionStorage.setItem(CHECKOUT_KEY, checkoutKey);
+      }
       const res = await fetch("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": checkoutKey },
         body: JSON.stringify({
           ...values,
           postcode: normalisePostcode(values.postcode),
@@ -87,13 +97,19 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
       if (!res.ok) {
         if (data.fieldErrors) setErrors(data.fieldErrors);
         setFormError(data.error || "Something went wrong. Please try again.");
+        submittingRef.current = false;
         setSubmitting(false);
         return;
       }
+      if (typeof data.ref !== "string" || !ORDER_REF_PATTERN.test(data.ref) || typeof data.token !== "string" || !ORDER_TOKEN_PATTERN.test(data.token)) {
+        throw new Error("Invalid order response");
+      }
+      sessionStorage.removeItem(CHECKOUT_KEY);
       clear();
       router.push(`/order/${data.ref}/access?t=${data.token}&new=1`);
     } catch {
-      setFormError("We couldn't reach the server. Check your connection and try again.");
+      setFormError("We couldn't confirm whether your order was placed. Retry with the same details or contact us before placing another order.");
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -101,7 +117,7 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
   if (!ready) return <div className="mt-8 h-64 animate-pulse rounded-2xl bg-neutral-100" />;
   if (lines.length === 0 && !submitting)
     return (
-      <div className="panel mt-8 p-10 text-center">
+      <div className="order-card mt-8 p-10 text-center">
         <p className="text-xl font-semibold text-brand-900">Your cart is empty</p>
         <Link href="/menu" className="btn-primary mt-6">Browse the menu</Link>
       </div>
@@ -126,7 +142,7 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
   return (
     <form onSubmit={onSubmit} noValidate className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
       <div className="space-y-6">
-        <section className="panel p-6">
+        <section className="order-card p-6">
           <h2 className="text-lg font-semibold text-neutral-900">Your details</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">{field("name", "Full name", { autoComplete: "name" })}</div>
@@ -136,7 +152,7 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
           <p className="mt-3 text-xs text-neutral-500">We'll contact you on WhatsApp at this number to confirm your order and payment.</p>
         </section>
 
-        <section className="panel p-6">
+        <section className="order-card p-6">
           <h2 className="text-lg font-semibold text-neutral-900">Delivery or pick-up</h2>
           <div className="mt-4 grid grid-cols-2 gap-3">
             {(["delivery", "pickup"] as const).map((f) => (
@@ -189,21 +205,21 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
         </section>
 
         {extras.length > 0 && (
-          <section className="panel p-6">
+          <section className="order-card p-6">
             <h2 className="text-lg font-semibold text-neutral-900">Extras <span className="text-sm font-normal text-neutral-500">(optional, additional cost)</span></h2>
             <ul className="mt-4 grid gap-3 sm:grid-cols-2">
               {extras.map((e) => {
                 const q = extraQty[e.id] ?? 0;
                 return (
-                  <li key={e.id} className={`flex items-center justify-between rounded-2xl border p-4 ${q ? "border-brand-500 bg-brand-50" : "border-neutral-200"}`}>
+                  <li key={e.id} className={`flex items-center justify-between gap-3 rounded-2xl border p-4 shadow-xs ${q ? "border-brand-500 bg-brand-50" : "border-neutral-200 bg-white"}`}>
                     <div>
                       <p className="font-semibold text-brand-900">{e.name}</p>
                       <p className="text-xs text-neutral-500">{e.price_pence === null ? "Price confirmed on WhatsApp" : `${formatGBP(e.price_pence)} each`}</p>
                     </div>
-                    <div className="flex items-center rounded-full border border-neutral-400 bg-white">
-                      <button type="button" className="h-10 w-10 rounded-l-full text-lg text-neutral-900 hover:bg-neutral-100" onClick={() => setExtraQty((x) => ({ ...x, [e.id]: Math.max(0, q - 1) }))} aria-label={`Fewer ${e.name}`}>−</button>
+                    <div className="flex items-center rounded-lg border border-neutral-200 bg-white">
+                      <button type="button" className="h-10 w-10 rounded-l-lg text-lg text-neutral-900 hover:bg-neutral-100" onClick={() => setExtraQty((x) => ({ ...x, [e.id]: Math.max(0, q - 1) }))} aria-label={`Fewer ${e.name}`}>−</button>
                       <span className="w-6 text-center text-sm font-semibold">{q}</span>
-                      <button type="button" className="h-10 w-10 rounded-r-full text-lg text-neutral-900 hover:bg-neutral-100" onClick={() => setExtraQty((x) => ({ ...x, [e.id]: Math.min(20, q + 1) }))} aria-label={`More ${e.name}`}>+</button>
+                      <button type="button" className="h-10 w-10 rounded-r-lg text-lg text-neutral-900 hover:bg-neutral-100" onClick={() => setExtraQty((x) => ({ ...x, [e.id]: Math.min(20, q + 1) }))} aria-label={`More ${e.name}`}>+</button>
                     </div>
                   </li>
                 );
@@ -212,7 +228,7 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
           </section>
         )}
 
-        <section className="panel p-6">
+        <section className="order-card p-6">
           <label htmlFor="f-notes" className="text-lg font-semibold text-neutral-900">Notes <span className="text-sm font-normal text-neutral-500">(optional)</span></label>
           <textarea id="f-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={3} className="input mt-3" placeholder="Allergies, spice level, choice of meat for pepper soup, event details…" />
           {/* Honeypot for bots */}
@@ -221,7 +237,7 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
       </div>
 
       <aside className="h-fit lg:sticky lg:top-32">
-        <div className="panel p-6 shadow-md">
+        <div className="order-card p-6">
           <h2 className="text-lg font-semibold text-neutral-900">Your order</h2>
           <ul className="mt-4 max-h-72 space-y-2 overflow-y-auto pr-1 text-sm">
             {lines.map((l) => (

@@ -5,6 +5,7 @@ import { audit } from "@/lib/audit";
 import { notifyAdminOfOrder } from "@/lib/whatsapp";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { getClientIp, isSameSiteMutation } from "@/lib/request-security";
+import { CHECKOUT_KEY_PATTERN } from "@/lib/order-view";
 
 export async function POST(req: NextRequest) {
   if (!isSameSiteMutation(req)) {
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
 
   // Honeypot: bots fill the hidden "company" field. Return a fake order without saving.
   if (body && typeof body === "object" && "company" in body && body.company) {
-    return NextResponse.json({ ref: "000000", token: "0".repeat(32) }, { status: 201 });
+    return NextResponse.json({ ref: "AMK-222222", token: "0".repeat(32) }, { status: 201 });
   }
 
   const parsed = checkoutSchema.safeParse(body);
@@ -50,15 +51,37 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Please check the highlighted fields.", fieldErrors }, { status: 422 });
   }
 
+  const checkoutKey = req.headers.get("idempotency-key") ?? "";
+  if (!CHECKOUT_KEY_PATTERN.test(checkoutKey)) {
+    return NextResponse.json({ error: "Please reload checkout and try again." }, { status: 400 });
+  }
+
+  let result: Awaited<ReturnType<typeof createOrder>>;
   try {
-    const { id, ref, token } = await createOrder(parsed.data);
-    const order = (await getOrderById(id))!;
-    await notifyAdminOfOrder(order); // never throws; result is stored on the order
-    await audit({ method: "POST", action: "order_create", actor: "customer", entity: "order", entityId: id, summary: `New order ${ref} from ${order.customer_name}`, data: { ref, subtotal_pence: order.subtotal_pence, items: order.items.length, postcode: order.postcode } });
-    return NextResponse.json({ ref, token }, { status: 201 });
+    result = await createOrder(parsed.data, checkoutKey);
   } catch (err) {
     if (err instanceof OrderError) return NextResponse.json({ error: err.message }, { status: 409 });
     console.error("[orders] create failed", err);
-    return NextResponse.json({ error: "We couldn't place your order. Please try again or message us on WhatsApp." }, { status: 500 });
+    return NextResponse.json({ error: "We couldn't confirm whether your order was placed. Retry with the same details or contact us before placing another order." }, { status: 500 });
   }
+
+  if (result.created) {
+    try {
+      const order = await getOrderById(result.id);
+      if (!order) throw new Error("Saved order could not be loaded");
+      try {
+        await notifyAdminOfOrder(order);
+      } catch (err) {
+        console.error("[orders] notification failed", err);
+      }
+      try {
+        await audit({ method: "POST", action: "order_create", actor: "customer", entity: "order", entityId: result.id, summary: `New order ${result.ref} from ${order.customer_name}`, data: { ref: result.ref, subtotal_pence: order.subtotal_pence, items: order.items.length, postcode: order.postcode } });
+      } catch (err) {
+        console.error("[orders] creation audit failed", err);
+      }
+    } catch (err) {
+      console.error("[orders] post-creation processing failed", err);
+    }
+  }
+  return NextResponse.json({ ref: result.ref, token: result.token }, { status: result.created ? 201 : 200 });
 }

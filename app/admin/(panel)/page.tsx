@@ -85,13 +85,13 @@ export default async function Dashboard() {
       </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className="card p-5">
+        <section className="order-card p-5">
           <h2 className="font-semibold text-neutral-900">Upcoming deliveries &amp; pick-ups</h2>
           {s.upcoming.length === 0 ? <p className="mt-4 text-sm text-neutral-500">Nothing scheduled. New orders with a delivery or pick-up date appear here.</p> : (
-            <ul className="mt-4 divide-y divide-neutral-100">
+            <ul className="mt-4 space-y-3">
               {s.upcoming.map((o) => (
                 <li key={o.id}>
-                  <Link href={`/admin/orders/${o.id}`} className="flex items-center justify-between gap-3 py-3 hover:bg-neutral-50">
+                  <Link href={`/admin/orders/${o.id}`} className="order-card flex items-center justify-between gap-3 p-4 hover:border-brand-500">
                     <div className="min-w-0">
                       <p className="font-semibold text-brand-900">{formatDate(o.required_date)} <span className="font-normal text-neutral-500">· {slotLabel(o.time_slot).split(" (")[0]}</span></p>
                       <p className="truncate text-sm text-neutral-600">{o.customer_name} · {o.fulfilment === "delivery" ? `Delivery ${o.postcode}` : "Pick-up"}</p>
@@ -103,16 +103,16 @@ export default async function Dashboard() {
             </ul>
           )}
         </section>
-        <section className="card p-5">
+        <section className="order-card p-5">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold text-neutral-900">Latest orders</h2>
             <Link href="/admin/orders" className="text-sm font-semibold text-brand-700 hover:underline">All orders</Link>
           </div>
           {recent.length === 0 ? <p className="mt-4 text-sm text-neutral-500">No orders yet.</p> : (
-            <ul className="mt-4 divide-y divide-neutral-100">
+            <ul className="mt-4 space-y-3">
               {recent.map((o) => (
                 <li key={o.id}>
-                  <Link href={`/admin/orders/${o.id}`} className="flex items-center justify-between gap-3 py-3 hover:bg-neutral-50">
+                  <Link href={`/admin/orders/${o.id}`} className="order-card flex items-center justify-between gap-3 p-4 hover:border-brand-500">
                     <div className="min-w-0">
                       <p className="font-mono text-sm font-semibold text-brand-900">{o.ref}</p>
                       <p className="truncate text-sm text-neutral-600">{o.customer_name} · {formatGBP(o.subtotal_pence)}</p>

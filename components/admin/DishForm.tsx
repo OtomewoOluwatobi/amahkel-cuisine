@@ -86,7 +86,7 @@ export function DishForm({ categories, dish }: { categories: Category[]; dish?: 
 
       <aside className="space-y-6">
         <section className="card p-5">
-          <h2 className="font-semibold text-brand-900">Photo</h2>
+          <h2 className="font-semibold text-brand-900">Photo <span className="font-normal text-neutral-500">(optional)</span></h2>
           <div className="mt-3 aspect-[4/3] overflow-hidden rounded-xl bg-neutral-100">
             {preview ? <img src={preview} alt="" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-sm text-neutral-400">No photo</div>}
           </div>

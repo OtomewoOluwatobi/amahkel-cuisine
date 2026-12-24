@@ -42,7 +42,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
 
   return (
     <div className="mx-auto max-w-[960px] px-6 py-10 md:py-12">
-      <div className="panel overflow-hidden">
+      <div className="order-card overflow-hidden">
         <div className="bg-brand-900 p-6 text-white sm:p-8">
           {isNew && (
             <span className="mb-4 inline-grid h-12 w-12 place-items-center rounded-full bg-sun-500 text-brand-950"><CheckIcon width={26} height={26} /></span>
@@ -82,8 +82,8 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           </div>
         )}
 
-        <div className="grid gap-8 p-6 sm:grid-cols-2 sm:p-8">
-          <div>
+        <div className="grid gap-4 bg-neutral-50 p-4 sm:grid-cols-2 sm:p-6">
+          <div className="order-card p-5">
             <h2 className="font-semibold text-brand-900">Items</h2>
             <ul className="mt-3 space-y-2 text-sm">
               {order.items.map((i) => (
@@ -104,7 +104,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
               <span>{formatGBP(order.subtotal_pence)}{order.has_unpriced_extras ? " + extras" : ""}</span>
             </div>
           </div>
-          <div className="space-y-4 text-sm">
+          <div className="order-card space-y-4 p-5 text-sm">
             <div>
               <h2 className="font-semibold text-brand-900">{order.fulfilment === "delivery" ? "Delivery" : "Pick-up"}</h2>
               <p className="mt-1">{formatDate(order.required_date)} · {slotLabel(order.time_slot)}</p>

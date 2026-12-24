@@ -47,7 +47,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6">
-          <section className="card p-5">
+          <section className="order-card p-5">
             <h2 className="font-semibold text-brand-900">Items</h2>
             <table className="mt-3 w-full text-sm">
               <tbody className="divide-y divide-neutral-100">
@@ -81,7 +81,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             )}
           </section>
 
-          <section className="card grid gap-6 p-5 sm:grid-cols-2">
+          <section className="order-card grid gap-6 p-5 sm:grid-cols-2">
             <div>
               <h2 className="font-semibold text-brand-900">Customer</h2>
               <p className="mt-2 font-semibold">{order.customer_name}</p>
@@ -99,7 +99,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             </div>
           </section>
 
-          <section className="card p-5">
+          <section className="order-card p-5">
             <h2 className="font-semibold text-brand-900">History</h2>
             <ol className="mt-3 space-y-3">
               {order.events.map((e) => (
@@ -116,7 +116,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
         </div>
 
         <aside className="space-y-6">
-          <section className="card p-5">
+          <section className="order-card p-5">
             <h2 className="font-semibold text-brand-900">Update status</h2>
             {nextStatus && (
               <form action={updateOrderStatus} className="mt-3">
@@ -136,7 +136,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             </form>
           </section>
 
-          <section className="card p-5">
+          <section className="order-card p-5">
             <h2 className="font-semibold text-brand-900">WhatsApp alert</h2>
             <p className="mt-2 text-sm">
               {order.notify_status === "sent" && <span className="font-semibold text-brand-700">✓ Sent to admin</span>}
@@ -158,7 +158,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             </div>
           </section>
 
-          <section className="card p-5">
+          <section className="order-card p-5">
             <h2 className="font-semibold text-brand-900">Internal note</h2>
             <form action={saveAdminNote} className="mt-3 space-y-2">
               <input type="hidden" name="orderId" value={order.id} />

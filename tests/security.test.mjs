@@ -58,9 +58,13 @@ test("password changes invalidate sessions while proxy signature checks remain p
 });
 
 test("order view identifiers are constrained before being used as cookie names", () => {
-  assert.equal(ORDER_REF_PATTERN.test("AB2345"), true);
+  assert.equal(ORDER_REF_PATTERN.test("AMK-AB2345"), true);
+  assert.equal(ORDER_REF_PATTERN.test("AB2345"), false);
+  assert.equal(ORDER_REF_PATTERN.test("AMK-AB1234"), false);
+  assert.equal(ORDER_REF_PATTERN.test("AMK-AB23456"), false);
+  assert.equal(ORDER_REF_PATTERN.test("AMK-AB2345/"), false);
   assert.equal(ORDER_REF_PATTERN.test("AB1234"), false);
   assert.equal(ORDER_TOKEN_PATTERN.test("a".repeat(32)), true);
   assert.equal(ORDER_TOKEN_PATTERN.test("a".repeat(31)), false);
-  assert.equal(orderViewCookieName("AB2345"), "amahkel_order_AB2345");
+  assert.equal(orderViewCookieName("AMK-AB2345"), "amahkel_order_AMK-AB2345");
 });

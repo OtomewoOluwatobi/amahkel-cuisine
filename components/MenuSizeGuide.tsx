@@ -15,7 +15,7 @@ export function MenuSizeGuide() {
   });
 
   return (
-    <figure className="rounded-2xl border border-white/15 bg-white/5 p-5 md:p-6">
+    <figure className="px-5 pb-5 md:px-6 md:pb-6">
       <figcaption className="text-sm font-medium text-brand-100">Pick your size</figcaption>
       <svg viewBox="0 0 440 250" role="img" aria-labelledby="size-guide-title size-guide-desc" className="mt-3 h-auto w-full">
         <title id="size-guide-title">Portion and party tray sizes</title>

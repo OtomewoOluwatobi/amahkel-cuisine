@@ -1,14 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DishCard, type PublicDish } from "./DishCard";
+import { Pagination } from "./Pagination";
 import { SearchIcon } from "./icons";
+import { categoryPage, paginateMenu, type MenuCategory } from "@/lib/menu-pagination";
 
-type Cat = { id: number; name: string; slug: string; description: string; dishes: PublicDish[] };
-
-export function MenuBrowser({ categories }: { categories: Cat[] }) {
+export function MenuBrowser({ categories }: { categories: MenuCategory<PublicDish>[] }) {
   const [q, setQ] = useState("");
-  const [active, setActive] = useState(categories[0]?.slug);
+  const [active, setActive] = useState<string | undefined>(categories[0]?.slug);
+  const [requestedPage, setRequestedPage] = useState(0);
+  const [pageSize, setPageSize] = useState(8);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const pendingCategory = useRef<string | null>(null);
+  const handledInitialHash = useRef(false);
 
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -18,9 +23,49 @@ export function MenuBrowser({ categories }: { categories: Cat[] }) {
       .filter((c) => c.dishes.length);
   }, [categories, q]);
 
+  const { visible, total, page } = useMemo(
+    () => paginateMenu(filtered, requestedPage, pageSize),
+    [filtered, requestedPage, pageSize],
+  );
+
+  const showCategory = useCallback((slug: string) => {
+    const targetPage = categoryPage(filtered, slug, pageSize);
+    if (targetPage === null) return;
+    setActive(slug);
+    if (targetPage === page) {
+      pendingCategory.current = null;
+      document.getElementById(slug)?.scrollIntoView();
+    } else {
+      pendingCategory.current = slug;
+      setRequestedPage(targetPage);
+    }
+  }, [filtered, page, pageSize]);
+
+  useEffect(() => {
+    const followHash = () => {
+      const category = filtered.find((c) => `#${encodeURIComponent(c.slug)}` === window.location.hash);
+      if (category) showCategory(category.slug);
+    };
+    if (!handledInitialHash.current) {
+      handledInitialHash.current = true;
+      followHash();
+    }
+    window.addEventListener("hashchange", followHash);
+    return () => window.removeEventListener("hashchange", followHash);
+  }, [filtered, showCategory]);
+
+  useEffect(() => {
+    if (!pendingCategory.current) return;
+    const section = document.getElementById(pendingCategory.current);
+    if (section) {
+      section.scrollIntoView();
+      pendingCategory.current = null;
+    }
+  }, [page]);
+
   // Highlight the category in view
   useEffect(() => {
-    const els = categories.map((c) => document.getElementById(c.slug)).filter(Boolean) as HTMLElement[];
+    const els = visible.map((c) => document.getElementById(c.slug)).filter((el): el is HTMLElement => el !== null);
     const obs = new IntersectionObserver(
       (entries) => {
         const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
@@ -30,7 +75,30 @@ export function MenuBrowser({ categories }: { categories: Cat[] }) {
     );
     els.forEach((el) => obs.observe(el));
     return () => obs.disconnect();
-  }, [categories, filtered]);
+  }, [visible]);
+
+  const clearCategoryHash = () => {
+    if (window.location.hash) {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    }
+  };
+
+  const updateSearch = (value: string) => {
+    clearCategoryHash();
+    pendingCategory.current = null;
+    setQ(value);
+    setRequestedPage(0);
+    setActive(undefined);
+  };
+
+  const changePage = (nextPage: number) => {
+    clearCategoryHash();
+    pendingCategory.current = null;
+    setRequestedPage(nextPage);
+    setActive(undefined);
+    resultsRef.current?.focus({ preventScroll: true });
+    resultsRef.current?.scrollIntoView();
+  };
 
   return (
     <div className="container-page">
@@ -40,13 +108,16 @@ export function MenuBrowser({ categories }: { categories: Cat[] }) {
             <label className="search-bar h-11 gap-3 px-4 shadow-none">
             <SearchIcon className="shrink-0 text-brand-700" width={18} height={18} />
             <span className="sr-only">Search the menu</span>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search dishes" className="w-full bg-transparent text-[15px] text-neutral-900 outline-none placeholder:text-neutral-500" />
+            <input value={q} onChange={(e) => updateSearch(e.target.value)} placeholder="Search dishes" className="w-full bg-transparent text-[15px] text-neutral-900 outline-none placeholder:text-neutral-500" />
             </label>
             <nav className="menu-category-nav -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Menu categories">
               {filtered.map((c) => (
                 <a
                   key={c.slug}
                   href={`#${c.slug}`}
+                  onClick={(event) => {
+                    if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) showCategory(c.slug);
+                  }}
                   aria-current={active === c.slug ? "true" : undefined}
                   className={`shrink-0 rounded-full px-4 py-2 text-sm whitespace-nowrap transition-colors duration-200 ${
                     active === c.slug
@@ -62,31 +133,41 @@ export function MenuBrowser({ categories }: { categories: Cat[] }) {
         </div>
       </div>
 
-      {filtered.length === 0 && (
-        <div className="py-20 text-center">
-          <p className="text-lg font-semibold text-neutral-900">No dishes match “{q}”.</p>
-          <button type="button" className="mt-3 text-sm font-semibold text-brand-700 underline underline-offset-4" onClick={() => setQ("")}>
-            Clear search
-          </button>
-        </div>
-      )}
+      <div ref={resultsRef} tabIndex={-1} role="region" aria-label="Menu results" className="scroll-mt-52 outline-none md:scroll-mt-56">
+        {filtered.length === 0 && (
+          <div className="py-20 text-center">
+            <p className="text-lg font-semibold text-neutral-900">No dishes match “{q}”.</p>
+            <button type="button" className="mt-3 text-sm font-semibold text-brand-700 underline underline-offset-4" onClick={() => updateSearch("")}>
+              Clear search
+            </button>
+          </div>
+        )}
 
-      {filtered.map((c) => (
-        <section key={c.slug} id={c.slug} className="scroll-mt-52 pt-12 md:scroll-mt-56 md:pt-16">
-          <div className="flex items-end justify-between gap-4 border-b border-neutral-200 pb-4">
-            <div>
-              <h2 className="section-title">{c.name}</h2>
-              {c.description && <p className="section-sub">{c.description}</p>}
+        {visible.map((c) => (
+          <section key={c.slug} id={c.slug} className="scroll-mt-52 pt-12 md:scroll-mt-56 md:pt-16">
+            <div className="flex items-end justify-between gap-4 border-b border-neutral-200 pb-4">
+              <div>
+                <h2 className="section-title">{c.name}</h2>
+                {c.description && <p className="section-sub">{c.description}</p>}
+              </div>
+              <span className="shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-800">
+                {c.totalDishes} {c.totalDishes === 1 ? "dish" : "dishes"}
+              </span>
             </div>
-            <span className="shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-800">
-              {c.dishes.length} {c.dishes.length === 1 ? "dish" : "dishes"}
-            </span>
-          </div>
-          <div className="mt-6 grid gap-x-6 gap-y-8 md:grid-cols-2 lg:grid-cols-3 2xl:gap-x-8">
-            {c.dishes.map((d) => <DishCard key={d.id} dish={d} />)}
-          </div>
-        </section>
-      ))}
+            <div className="mt-5 grid gap-4 rounded-2xl bg-neutral-50 p-3 sm:p-4 md:grid-cols-2 xl:grid-cols-3">
+              {c.dishes.map((d) => <DishCard key={d.id} dish={d} />)}
+            </div>
+          </section>
+        ))}
+      </div>
+      <Pagination
+        label="Menu pages"
+        total={total}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={changePage}
+        onPageSizeChange={(size) => { setPageSize(size); changePage(0); }}
+      />
     </div>
   );
 }

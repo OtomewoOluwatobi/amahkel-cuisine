@@ -100,7 +100,7 @@ export default async function HomePage() {
           </div>
           <Link href="/menu" className="btn-outline hidden md:inline-flex">See full menu</Link>
         </div>
-        <div className="grid gap-x-6 gap-y-10 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid gap-4 rounded-2xl bg-neutral-50 p-3 sm:p-4 md:grid-cols-2 xl:grid-cols-3">
           {featured.map((d) => <DishCard key={d.id} dish={d} featured />)}
         </div>
         <Link href="/menu" className="btn-outline mt-8 w-full md:hidden">See full menu</Link>

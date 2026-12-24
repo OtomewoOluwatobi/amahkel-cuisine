@@ -6,6 +6,7 @@ import type { z } from "zod";
 import type { checkoutSchema } from "./validation";
 import { getRewardOffer } from "./rewards-server";
 import { rewardKey, rewardRemaining } from "./rewards";
+import { ORDER_REF_ALPHABET } from "./order-view";
 
 export type Category = { id: number; name: string; slug: string; description: string; sort_order: number };
 export type Variant = { id: number; dish_id: number; label: string; price_pence: number; is_active: number; sort_order: number };
@@ -133,11 +134,10 @@ export type Catalog = Record<number, CatalogRow>;
 
 // ───────────────────────── Orders ─────────────────────────
 
-const REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function makeRef() {
   const bytes = crypto.randomBytes(6);
   let s = "";
-  for (const b of bytes) s += REF_ALPHABET[b % REF_ALPHABET.length];
+  for (const b of bytes) s += ORDER_REF_ALPHABET[b % ORDER_REF_ALPHABET.length];
   return `AMK-${s}`;
 }
 
@@ -145,41 +145,57 @@ export class OrderError extends Error {}
 
 type CheckoutData = z.output<typeof checkoutSchema>;
 
-export async function createOrder(input: CheckoutData) {
+export async function createOrder(input: CheckoutData, checkoutKey: string) {
   const sql = await getDb();
-  const variantIds = input.items.map((i) => i.variantId);
-  const rows = await sql<{ id: number; label: string; price_pence: number; dish_id: number; dish_name: string }[]>`
-    SELECT v.id, v.label, v.price_pence, d.id AS dish_id, d.name AS dish_name
-    FROM variants v JOIN dishes d ON d.id = v.dish_id
-    WHERE v.is_active = 1 AND d.is_available = 1 AND v.id IN ${sql(variantIds)}`;
-  const byId = new Map(rows.map((r) => [r.id, r]));
-
-  // Merge duplicate lines
-  const qty = new Map<number, number>();
-  for (const i of input.items) qty.set(i.variantId, Math.min(50, (qty.get(i.variantId) ?? 0) + i.quantity));
-
-  const lines = [...qty.entries()].map(([variantId, quantity]) => {
-    const v = byId.get(variantId);
-    if (!v) throw new OrderError("Some items in your cart are no longer available. Please review your cart.");
-    return { ...v, quantity, line: v.price_pence * quantity };
-  });
-
-  const extrasAvail = new Map((await getExtras(true)).map((e) => [e.id, e]));
-  const extraLines = input.extras.map((e) => {
-    const x = extrasAvail.get(e.extraId);
-    if (!x) throw new OrderError("One of the extras you picked is no longer available.");
-    return { ...x, quantity: e.quantity };
-  });
-
-  const subtotal =
-    lines.reduce((s, l) => s + l.line, 0) +
-    extraLines.reduce((s, e) => s + (e.price_pence ?? 0) * e.quantity, 0);
-  const hasUnpriced = extraLines.some((e) => e.price_pence === null);
-  const postcode = normalisePostcode(input.postcode);
-  const phone = normaliseUkMobile(input.phone)!;
-  const token = crypto.randomBytes(16).toString("hex");
+  const keyHash = crypto.createHash("sha256").update(checkoutKey).digest("hex");
+  const payloadHash = crypto.createHash("sha256").update(JSON.stringify(input)).digest("hex");
 
   return sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${keyHash}))`;
+    const [existing] = await tx<{ id: number; ref: string; checkout_token: string | null; checkout_payload_hash: string }[]>`
+      SELECT id, ref, checkout_token, checkout_payload_hash FROM orders WHERE checkout_key_hash = ${keyHash}`;
+    if (existing) {
+      if (existing.checkout_payload_hash !== payloadHash) {
+        throw new OrderError("An earlier submission may have placed your order. Please contact us before submitting different details.");
+      }
+      if (!existing.checkout_token) {
+        throw new OrderError("This order was already submitted. Please check your confirmation page or contact us.");
+      }
+      return { id: existing.id, ref: existing.ref, token: existing.checkout_token, created: false };
+    }
+
+    const variantIds = input.items.map((i) => i.variantId);
+    const rows = await tx<{ id: number; label: string; price_pence: number; dish_id: number; dish_name: string }[]>`
+      SELECT v.id, v.label, v.price_pence, d.id AS dish_id, d.name AS dish_name
+      FROM variants v JOIN dishes d ON d.id = v.dish_id
+      WHERE v.is_active = 1 AND d.is_available = 1 AND v.id IN ${tx(variantIds)}`;
+    const byId = new Map(rows.map((r) => [r.id, r]));
+
+    // Merge duplicate lines
+    const qty = new Map<number, number>();
+    for (const i of input.items) qty.set(i.variantId, Math.min(50, (qty.get(i.variantId) ?? 0) + i.quantity));
+
+    const lines = [...qty.entries()].map(([variantId, quantity]) => {
+      const v = byId.get(variantId);
+      if (!v) throw new OrderError("Some items in your cart are no longer available. Please review your cart.");
+      return { ...v, quantity, line: v.price_pence * quantity };
+    });
+
+    const extrasAvail = new Map((await tx<Extra[]>`SELECT * FROM extras WHERE is_available = 1 ORDER BY sort_order, id`).map((e) => [e.id, e]));
+    const extraLines = input.extras.map((e) => {
+      const x = extrasAvail.get(e.extraId);
+      if (!x) throw new OrderError("One of the extras you picked is no longer available.");
+      return { ...x, quantity: e.quantity };
+    });
+
+    const subtotal =
+      lines.reduce((s, l) => s + l.line, 0) +
+      extraLines.reduce((s, e) => s + (e.price_pence ?? 0) * e.quantity, 0);
+    const hasUnpriced = extraLines.some((e) => e.price_pence === null);
+    const postcode = normalisePostcode(input.postcode);
+    const phone = normaliseUkMobile(input.phone)!;
+    const token = crypto.randomBytes(16).toString("hex");
+
     await tx`SELECT pg_advisory_xact_lock_shared(727402)`;
     const reward = await getRewardOffer(tx);
     if (input.rewardKey !== rewardKey(reward) || input.expectedSubtotal !== subtotal) {
@@ -188,9 +204,9 @@ export async function createOrder(input: CheckoutData) {
     let ref = makeRef();
     while ((await tx`SELECT 1 FROM orders WHERE ref = ${ref}`).length > 0) ref = makeRef();
     const [{ id }] = await tx<{ id: number }[]>`
-      INSERT INTO orders (ref, view_token, customer_name, phone, email, address_line1, address_line2, city, postcode,
+      INSERT INTO orders (ref, view_token, checkout_key_hash, checkout_payload_hash, checkout_token, customer_name, phone, email, address_line1, address_line2, city, postcode,
         delivery_zone, fulfilment, required_date, time_slot, notes, subtotal_pence, has_unpriced_extras)
-      VALUES (${ref}, ${token}, ${input.name}, ${phone}, ${input.email}, ${input.addressLine1}, ${input.addressLine2 ?? ""},
+      VALUES (${ref}, ${token}, ${keyHash}, ${payloadHash}, ${token}, ${input.name}, ${phone}, ${input.email}, ${input.addressLine1}, ${input.addressLine2 ?? ""},
         ${input.city}, ${postcode}, ${isLeicesterPostcode(postcode) ? "leicester" : "uk"}, ${input.fulfilment},
         ${input.requiredDate}, ${input.timeSlot}, ${input.notes ?? ""}, ${subtotal}, ${hasUnpriced ? 1 : 0})
       RETURNING id`;
@@ -208,7 +224,7 @@ export async function createOrder(input: CheckoutData) {
       await tx`INSERT INTO order_extras (order_id, extra_id, name, unit_price_pence, quantity) VALUES (${id}, ${e.id}, ${e.name}, ${e.price_pence}, ${e.quantity})`;
     }
     await tx`INSERT INTO order_events (order_id, status, note) VALUES (${id}, 'pending_payment', 'Order placed on website')`;
-    return { id, ref, token };
+    return { id, ref, token, created: true };
   });
 }
 
@@ -244,7 +260,7 @@ export async function exchangeOrderViewToken(ref: string, token: string): Promis
 
   const replacement = crypto.randomBytes(16).toString("hex");
   const [updated] = await sql<{ id: number }[]>`
-    UPDATE orders SET view_token = ${replacement}
+    UPDATE orders SET view_token = ${replacement}, checkout_token = NULL
     WHERE id = ${row.id} AND view_token = ${token}
     RETURNING id`;
   return updated ? replacement : null;

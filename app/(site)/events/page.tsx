@@ -63,7 +63,7 @@ export default async function EventsPage() {
 
   const stats = [
     { icon: <CalendarIcon />, label: `${SITE.noticeHours}h notice` },
-    { icon: <BowlIcon />, label: "2L · 3L · 4L trays" },
+    { icon: <BowlIcon />, label: "1L · 2L · 4L · 6L · 12L · 24L trays" },
     { icon: <TruckIcon />, label: "Leicester & UK-wide" },
     { icon: <CardIcon />, label: "Payment confirmed first" },
   ];

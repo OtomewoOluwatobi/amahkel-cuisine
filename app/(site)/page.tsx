@@ -30,7 +30,7 @@ export default async function HomePage() {
             </h1>
             <p className="mt-3 font-script text-[28px] text-brand-300 md:text-[34px]">…love at first bite</p>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-brand-50/85 md:text-lg">
-              Party jollof, rich soups, peppered meats and small chops, by the portion or in 2L, 3L and 4L party trays. Delivered
+              Party jollof, rich soups, peppered meats and small chops, by the portion or in 1L, 2L, 4L, 6L, 12L and 24L party trays. Delivered
               across Leicester and the UK.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
@@ -100,7 +100,7 @@ export default async function HomePage() {
           </div>
           <Link href="/menu" className="btn-outline hidden md:inline-flex">See full menu</Link>
         </div>
-        <div className="grid gap-4 rounded-2xl bg-neutral-50 p-3 sm:p-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {featured.map((d) => <DishCard key={d.id} dish={d} featured />)}
         </div>
         <Link href="/menu" className="btn-outline mt-8 w-full md:hidden">See full menu</Link>
@@ -112,7 +112,7 @@ export default async function HomePage() {
           <h2 className="section-title">How ordering works</h2>
           <ol className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
             {[
-              ["Choose your food", "Add single portions or 2L / 3L / 4L trays to your cart. Add extras like pomo or smoked fish."],
+              ["Choose your food", "Add single portions or 1L / 2L / 4L / 6L / 12L / 24L trays to your cart. Add extras like pomo or smoked fish."],
               ["Pick a date", "Choose delivery or pick-up at least 48 hours ahead, and give us your UK address."],
               ["Confirm payment", "We'll message you on WhatsApp to confirm your order and payment. Your order is placed once payment is confirmed."],
               ["Enjoy!", "We cook fresh and deliver in Leicester or send across the UK. Love at first bite."],

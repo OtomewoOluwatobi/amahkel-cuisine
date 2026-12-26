@@ -1,4 +1,4 @@
-export const TRAY_SIZES = ["2L", "3L", "4L"] as const;
+export const TRAY_SIZES = ["1L", "2L", "4L", "6L", "12L", "24L"] as const;
 export type TraySize = (typeof TRAY_SIZES)[number];
 
 export type TrayDish = {

@@ -279,15 +279,13 @@ export async function saveDish(_prev: ActionState, formData: FormData): Promise<
   const existing = id ? await getDish(id) : null;
   if (id && !existing) return { error: "Dish not found" };
 
-  let imageUrl = existing?.image_url ?? null;
+  const oldImageUrl = existing?.image_url ?? null;
+  let imageUrl = oldImageUrl;
   const file = formData.get("image");
   try {
     if (file instanceof File && file.size > 0) {
-      const newUrl = await saveImage(file);
-      await deleteImage(imageUrl);
-      imageUrl = newUrl;
+      imageUrl = await saveImage(file);
     } else if (formData.get("remove_image") === "on") {
-      await deleteImage(imageUrl);
       imageUrl = null;
     }
   } catch (e) {
@@ -295,7 +293,7 @@ export async function saveDish(_prev: ActionState, formData: FormData): Promise<
   }
 
   const d = parsed.data;
-  const dishId = await sql.begin(async (tx) => {
+  const saved = sql.begin(async (tx) => {
     let dishId = id;
     if (dishId) {
       await tx`
@@ -320,6 +318,15 @@ export async function saveDish(_prev: ActionState, formData: FormData): Promise<
     }
     return dishId!;
   });
+  let dishId: number;
+  try {
+    dishId = await saved;
+  } catch (err) {
+    // The dish still points at its old photo, so only the unused new upload is removed.
+    if (imageUrl !== oldImageUrl) await deleteImage(imageUrl);
+    throw err;
+  }
+  if (imageUrl !== oldImageUrl) await deleteImage(oldImageUrl);
 
   await audit({
     method: id ? "PUT" : "POST", action: id ? "dish_update" : "dish_create", entity: "dish", entityId: dishId,

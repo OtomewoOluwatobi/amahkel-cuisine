@@ -30,7 +30,7 @@ npm run build
 npm start                       # serves on port 3000 (use -p to change)
 ```
 
-To wipe all data and re-seed the menu, stop the server and run `npm run db:reset`.
+To wipe all data and re-seed the menu, stop the server and run `npm run db:reset`. It deletes everything in the database `.env.local` points to: orders, menu, photos, settings (including the saved admin password and bank details), audit log and visitor statistics. It shows the database and asks you to type its user and host first. Back up anything you need beforehand.
 
 Generate a session secret:
 
@@ -100,7 +100,7 @@ Note: the sending number must be a WhatsApp Business API number (Meta or Twilio)
 2. At checkout, the server validates everything again:
    - **UK mobile**: `07…`, `+44 7…` or `0044 7…`, stored as `+447…`
    - **UK postcode**: full official format, stored as e.g. `LE1 6FB`. Postcodes starting with `LE` are tagged as *Leicester*; anything else is *UK-wide*.
-   - **Date** at least 2 days ahead (London time) for the 48-hour notice, plus a time slot
+   - **Date and time slot**: the slot must start at least 48 hours from now (London time)
    - The customer must confirm they understand that **payment must be confirmed before the order is placed**
    - Prices always come from the database, never from the browser.
 3. The order is saved as **Awaiting payment** and the admin gets a WhatsApp alert. The customer gets a private order page; the single-use checkout token is exchanged for a 30-day HttpOnly cookie and removed from the visible URL.
@@ -128,7 +128,7 @@ In **Admin → Settings → Order gift**, create, edit, activate or delete saved
 | Extras | Add, rename, price and hide extras. |
 | Categories | Rename, describe and reorder menu sections. Add new ones. |
 
-Security: the session cookie is HMAC-signed, httpOnly and SameSite=Lax, and lasts 12 hours. Admin routes are protected by `proxy.ts`, and every page and server action checks again. Login is limited to 8 attempts per 15 minutes per IP. Checkout is limited to 10 orders per hour per IP, with a honeypot field against bots.
+Security: the session cookie is HMAC-signed, httpOnly and SameSite=Lax, and lasts 12 hours. Admin routes are protected by `proxy.ts`, and every page and server action checks again. Login is limited to 8 attempts per 15 minutes per IP. Checkout is limited to 10 placed orders and 60 submissions per hour per IP, with a honeypot field against bots.
 
 ---
 
@@ -163,7 +163,7 @@ Add both `amahkelcuisine.com` and `manage.amahkelcuisine.com` to the same deploy
 1. `npm ci && npm run build`
 2. Set the environment variables, including `DATABASE_URL`.
 3. `npm start` behind HTTPS (the admin cookie is `secure` in production).
-4. Back up the `.db` file and the `uploads/` folder regularly.
+4. Back up the Postgres database regularly. It holds everything, including orders, settings and dish photos. Turn on your database host's automatic backups if your plan has them, or run `pg_dump "$DATABASE_URL" --format=custom --file=amahkel-backup.dump` on a schedule and keep the file somewhere private, as it contains customer details. Test a restore into an empty database with `pg_restore --no-owner --dbname="$TEST_DATABASE_URL" amahkel-backup.dump`.
 
 ---
 

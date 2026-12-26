@@ -13,7 +13,7 @@ type Dish = {
   variants: { id: number; label: string; price_pence: number; is_active: number }[];
 };
 
-const PRESETS = ["Single portion", "2L tray", "3L tray", "4L tray"];
+const PRESETS = ["Single portion", "1L tray", "2L tray", "4L tray", "6L tray", "12L tray", "24L tray"];
 
 export function DishForm({ categories, dish }: { categories: Category[]; dish?: Dish }) {
   const [state, action, pending] = useActionState(saveDish, undefined);

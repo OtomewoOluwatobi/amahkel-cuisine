@@ -16,7 +16,7 @@ type Sort = "menu" | "low" | "high" | "az";
 export function TrayPriceExplorer({ categories }: { categories: TrayCategory[] }) {
   const { add } = useCart();
   const [cat, setCat] = useState<number | "all">("all");
-  const [size, setSize] = useState<Size>("3L");
+  const [size, setSize] = useState<Size>("2L");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("menu");
   const [requestedPage, setRequestedPage] = useState(0);
@@ -74,10 +74,10 @@ export function TrayPriceExplorer({ categories }: { categories: TrayCategory[] }
           />
         </label>
         <div className="flex flex-wrap items-center gap-3">
-          <div role="radiogroup" aria-label="Tray size" className="relative grid grid-cols-3 rounded-full bg-neutral-100 p-1">
+          <div role="radiogroup" aria-label="Tray size" className="relative grid grid-cols-6 rounded-full bg-neutral-100 p-1">
             <span
               aria-hidden
-              className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-brand-700 shadow-sm transition-transform duration-300 ease-out"
+              className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/6)] rounded-full bg-brand-700 shadow-sm transition-transform duration-300 ease-out"
               style={{ transform: `translateX(${TRAY_SIZES.indexOf(size) * 100}%)` }}
             />
             {TRAY_SIZES.map((s) => (

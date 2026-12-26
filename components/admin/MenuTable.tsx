@@ -11,7 +11,7 @@ type Cat = { id: number; name: string };
 type SortKey = "menu" | "name" | `size:${string}`;
 type Visibility = "all" | "visible" | "hidden" | "featured";
 
-const SIZE_ORDER = ["Single portion", "2L tray", "3L tray", "4L tray"];
+const SIZE_ORDER = ["Single portion", "1L tray", "2L tray", "4L tray", "6L tray", "12L tray", "24L tray"];
 const shortLabel = (l: string) => l.replace(" portion", "");
 const fmt = (pence: number) => (pence / 100).toFixed(2).replace(/\.00$/, "");
 

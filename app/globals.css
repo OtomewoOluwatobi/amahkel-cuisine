@@ -72,7 +72,7 @@
 }
 
 /* Layout */
-@utility container-page { @apply mx-auto w-full max-w-[1440px] px-6 lg:px-10 2xl:px-20; }
+@utility container-page { @apply mx-auto w-full px-4 sm:px-6 lg:px-8 xl:px-12 2xl:px-16; }
 @utility section-title { @apply text-[22px] leading-tight font-semibold text-neutral-900 md:text-[26px]; }
 @utility section-sub { @apply mt-1 text-[15px] text-neutral-500; }
 

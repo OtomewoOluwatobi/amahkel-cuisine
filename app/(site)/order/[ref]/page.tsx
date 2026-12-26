@@ -41,7 +41,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   ].join("\n");
 
   return (
-    <div className="mx-auto max-w-[960px] px-6 py-10 md:py-12">
+    <div className="container-page py-10 md:py-12">
       <div className="order-card overflow-hidden">
         <div className="bg-brand-900 p-6 text-white sm:p-8">
           {isNew && (

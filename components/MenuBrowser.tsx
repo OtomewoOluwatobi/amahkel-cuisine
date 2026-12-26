@@ -154,7 +154,7 @@ export function MenuBrowser({ categories }: { categories: MenuCategory<PublicDis
                 {c.totalDishes} {c.totalDishes === 1 ? "dish" : "dishes"}
               </span>
             </div>
-            <div className="mt-5 grid gap-4 rounded-2xl bg-neutral-50 p-3 sm:p-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="mt-5 grid gap-4 rounded-2xl p-3 sm:p-4 md:grid-cols-2 xl:grid-cols-3">
               {c.dishes.map((d) => <DishCard key={d.id} dish={d} />)}
             </div>
           </section>

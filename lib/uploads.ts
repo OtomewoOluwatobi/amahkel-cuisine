@@ -24,9 +24,10 @@ export async function saveImage(file: File): Promise<string> {
   return `/api/uploads/${name}`;
 }
 
+/** Delete an uploaded photo, unless a dish still uses it. */
 export async function deleteImage(url: string | null) {
   if (!url?.startsWith("/api/uploads/")) return;
   const name = url.slice("/api/uploads/".length);
   const sql = await getDb();
-  await sql`DELETE FROM uploads WHERE name = ${name}`.catch(() => {});
+  await sql`DELETE FROM uploads WHERE name = ${name} AND NOT EXISTS (SELECT 1 FROM dishes WHERE image_url = ${url})`.catch(() => {});
 }

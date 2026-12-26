@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { earliestOrderDate, latestOrderDate, TIME_SLOTS } from "./dates";
+import { earliestOrderDate, hasEnoughNotice, latestOrderDate, TIME_SLOTS } from "./dates";
 
 /**
  * UK postcode (all valid formats incl. GIR 0AA). Accepts any spacing/case;
@@ -76,6 +76,8 @@ export const checkoutSchema = z
     const earliest = earliestOrderDate();
     if (v.requiredDate < earliest) {
       ctx.addIssue({ code: "custom", path: ["requiredDate"], message: "We need at least 48 hours' notice. Please choose a later date." });
+    } else if (!hasEnoughNotice(v.requiredDate, v.timeSlot)) {
+      ctx.addIssue({ code: "custom", path: ["timeSlot"], message: "That time is less than 48 hours away. Please choose a later time or date." });
     }
     if (v.requiredDate > latestOrderDate()) {
       ctx.addIssue({ code: "custom", path: ["requiredDate"], message: "Please choose a date within the next 4 months." });

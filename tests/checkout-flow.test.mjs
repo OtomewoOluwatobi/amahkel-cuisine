@@ -62,11 +62,15 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const originalLoad = Module._load;
 let notificationCalls = 0;
 let auditCalls = 0;
+const limits = {};
 Module._load = function (request, parent, isMain) {
   if (request === "server-only") return {};
   if (request === "./db" && parent.filename.endsWith("/lib/queries.ts")) return { getDb: async () => sql };
   if (request === "./rewards-server" && parent.filename.endsWith("/lib/queries.ts")) return { getRewardOffer: async () => null };
-  if (request === "@/lib/rate-limit") return { consumeRateLimit: async () => false };
+  if (request === "@/lib/rate-limit") return {
+    consumeRateLimit: async (scope, _ip, limit) => { limits[scope] = (limits[scope] ?? 0) + 1; return limits[scope] > limit; },
+    releaseRateLimit: async (scope) => { limits[scope]--; },
+  };
   if (request === "@/lib/audit") return { audit: async () => { auditCalls++; throw new Error("audit unavailable"); } };
   if (request === "@/lib/whatsapp") return { notifyAdminOfOrder: async () => { notificationCalls++; throw new Error("notification unavailable"); } };
   if (request.startsWith("@/")) request = `${root}${request.slice(2)}.ts`;
@@ -77,13 +81,13 @@ after(() => { Module._load = originalLoad; });
 const { POST } = require(`${root}app/api/orders/route.ts`);
 const { GET } = require(`${root}app/(site)/order/[ref]/access/route.ts`);
 const { getOrderByRefAndToken } = require(`${root}lib/queries.ts`);
-const { earliestOrderDate } = require(`${root}lib/dates.ts`);
+const { addDays, earliestOrderDate } = require(`${root}lib/dates.ts`);
 const { rewardKey } = require(`${root}lib/rewards.ts`);
 const key = "12345678-1234-4123-8123-123456789abc";
 const body = {
   name: "Test Customer", phone: "07123456789", email: "test@example.com",
   addressLine1: "1 Test Street", city: "Leicester", postcode: "LE1 6WB",
-  fulfilment: "delivery", requiredDate: earliestOrderDate(), timeSlot: "morning",
+  fulfilment: "delivery", requiredDate: addDays(earliestOrderDate(), 1), timeSlot: "evening",
   agreePayment: true, rewardKey: rewardKey(null), expectedSubtotal: 1000,
   items: [{ variantId: 1, quantity: 1 }], extras: [],
 };
@@ -154,6 +158,31 @@ test("a rejected submission can be corrected without creating a duplicate", asyn
   try {
     assert.equal((await checkout(body, nextKey)).status, 201);
     assert.equal(orders.length, before + 1);
+  } finally {
+    console.error = originalError;
+  }
+});
+
+test("only placed orders count towards the order limit", async () => {
+  for (const scope of Object.keys(limits)) delete limits[scope];
+  const originalError = console.error;
+  console.error = () => {};
+  const nextKey = () => crypto.randomUUID();
+  try {
+    for (let i = 0; i < 12; i++) assert.equal((await checkout({ ...body, phone: "123" }, nextKey())).status, 422);
+    for (let i = 0; i < 12; i++) assert.equal((await checkout({ ...body, expectedSubtotal: 2000 }, nextKey())).status, 409);
+    assert.equal(limits.orders, 0);
+
+    const repeated = nextKey();
+    assert.equal((await checkout(body, repeated)).status, 201);
+    assert.equal((await checkout(body, repeated)).status, 200);
+    assert.equal(limits.orders, 1);
+    for (let i = 0; i < 9; i++) assert.equal((await checkout(body, nextKey())).status, 201);
+    assert.equal((await checkout(body, nextKey())).status, 429);
+
+    limits.orders = 0;
+    while (limits["order-attempts"] < 60) assert.equal((await checkout({ ...body, phone: "123" }, nextKey())).status, 422);
+    assert.equal((await checkout({ ...body, phone: "123" }, nextKey())).status, 429);
   } finally {
     console.error = originalError;
   }

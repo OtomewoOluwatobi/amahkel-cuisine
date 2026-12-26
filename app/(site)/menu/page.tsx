@@ -24,7 +24,7 @@ export default async function MenuPage() {
               Nigerian favourites, made for your table.
             </h1>
             <p className="mt-3 max-w-xl text-base leading-relaxed text-brand-50/80 md:text-lg">
-              Find a dish for today or a spread to share. Order single portions or party trays in 2L, 3L and 4L sizes.
+              Find a dish for today or a spread to share. Order single portions or party trays in 1L, 2L, 4L, 6L, 12L and 24L sizes.
             </p>
             <p className="mt-4 text-sm text-brand-200">
               {dishCount} dishes to explore <span className="px-2 text-sun-500">·</span> Please order at least 48 hours ahead

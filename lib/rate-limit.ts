@@ -37,6 +37,16 @@ export async function consumeRateLimit(scope: string, identifier: string, limit:
   return count > limit;
 }
 
+/** Gives back one use from the current window, for requests that shouldn't count towards the limit. */
+export async function releaseRateLimit(scope: string, identifier: string, windowMs: number) {
+  const sql = await getDb();
+  const windowSeconds = Math.ceil(windowMs / 1000);
+  await sql`
+    UPDATE rate_limit_buckets SET count = GREATEST(count - 1, 0)
+    WHERE bucket_key = ${bucketKey(scope, identifier)}
+      AND window_start = to_timestamp(floor(extract(epoch FROM now()) / ${windowSeconds}) * ${windowSeconds})`;
+}
+
 export async function clearRateLimit(scope: string, identifier: string) {
   const sql = await getDb();
   await sql`DELETE FROM rate_limit_buckets WHERE bucket_key = ${bucketKey(scope, identifier)}`;

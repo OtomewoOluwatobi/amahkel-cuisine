@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useCart } from "../cart/CartProvider";
+import { hasEnoughNotice } from "@/lib/dates";
 import { formatGBP } from "@/lib/money";
 import { isValidUkPostcode, normalisePostcode, normaliseUkMobile } from "@/lib/validation";
 import { rewardKey, rewardRemaining, type RewardOffer } from "@/lib/rewards";
@@ -16,7 +17,7 @@ type Errors = Partial<Record<string, string>>;
 const FIELDS = ["name", "phone", "email", "addressLine1", "addressLine2", "city", "postcode"] as const;
 const CHECKOUT_KEY = "amahkel-checkout-attempt";
 
-function clientValidate(v: Record<string, string>, agree: boolean, date: string, minDate: string): Errors {
+function clientValidate(v: Record<string, string>, agree: boolean, date: string, slot: string, minDate: string): Errors {
   const e: Errors = {};
   if (v.name.trim().length < 2) e.name = "Please enter your full name";
   if (!normaliseUkMobile(v.phone)) e.phone = "Enter a valid UK mobile number, e.g. 07123 456789";
@@ -26,6 +27,7 @@ function clientValidate(v: Record<string, string>, agree: boolean, date: string,
   if (!isValidUkPostcode(v.postcode)) e.postcode = "Enter a valid UK postcode, e.g. LE1 6WB";
   if (!date) e.requiredDate = "Choose a date";
   else if (date < minDate) e.requiredDate = "We need at least 48 hours' notice. Please choose a later date.";
+  else if (!hasEnoughNotice(date, slot)) e.timeSlot = "That time is less than 48 hours away. Please choose a later time or date.";
   if (!agree) e.agreePayment = "Please confirm you understand the payment terms";
   return e;
 }
@@ -60,7 +62,7 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
     ev.preventDefault();
     if (submittingRef.current) return;
     setFormError("");
-    const errs = clientValidate(values, agree, date, minDate);
+    const errs = clientValidate(values, agree, date, slot, minDate);
     setErrors(errs);
     if (Object.keys(errs).length) {
       const first = Object.keys(errs)[0];
@@ -186,7 +188,7 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
                 min={minDate}
                 max={maxDate}
                 value={date}
-                onChange={(e) => { setDate(e.target.value); setErrors((x) => ({ ...x, requiredDate: undefined })); }}
+                onChange={(e) => { setDate(e.target.value); setErrors((x) => ({ ...x, requiredDate: undefined, timeSlot: undefined })); }}
                 className={`input ${errors.requiredDate ? "input-error" : ""}`}
               />
               {errors.requiredDate ? (
@@ -196,10 +198,18 @@ export function CheckoutForm({ extras, reward, minDate, maxDate, slots }: { extr
               )}
             </div>
             <div>
-              <label htmlFor="f-slot" className="label">Preferred time</label>
-              <select id="f-slot" value={slot} onChange={(e) => setSlot(e.target.value)} className="input">
-                {slots.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              <label htmlFor="f-timeSlot" className="label">Preferred time</label>
+              <select
+                id="f-timeSlot"
+                value={slot}
+                onChange={(e) => { setSlot(e.target.value); setErrors((x) => ({ ...x, timeSlot: undefined })); }}
+                aria-invalid={!!errors.timeSlot}
+                aria-describedby={errors.timeSlot ? "e-timeSlot" : undefined}
+                className={`input ${errors.timeSlot ? "input-error" : ""}`}
+              >
+                {slots.map((s) => <option key={s.value} value={s.value} disabled={!!date && !hasEnoughNotice(date, s.value)}>{s.label}</option>)}
               </select>
+              {errors.timeSlot && <p id="e-timeSlot" className="mt-1 text-xs font-medium text-chili-600">{errors.timeSlot}</p>}
             </div>
           </div>
         </section>

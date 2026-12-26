@@ -3,9 +3,37 @@ import { checkoutSchema } from "@/lib/validation";
 import { createOrder, getOrderById, OrderError } from "@/lib/queries";
 import { audit } from "@/lib/audit";
 import { notifyAdminOfOrder } from "@/lib/whatsapp";
-import { consumeRateLimit } from "@/lib/rate-limit";
+import { consumeRateLimit, releaseRateLimit } from "@/lib/rate-limit";
 import { getClientIp, isSameSiteMutation } from "@/lib/request-security";
 import { CHECKOUT_KEY_PATTERN } from "@/lib/order-view";
+
+const HOUR = 3600_000;
+const MAX_ATTEMPTS = 60;
+const MAX_ORDERS = 10;
+
+async function rejectIfLimited(scope: string, ip: string, limit: number) {
+  try {
+    if (!(await consumeRateLimit(scope, ip, limit, HOUR))) return null;
+  } catch (err) {
+    console.error("[orders] rate limit unavailable", err);
+    return NextResponse.json({ error: "Orders are temporarily unavailable. Please try again shortly." }, { status: 503 });
+  }
+  try {
+    await audit({ method: "POST", action: "order_throttled", actor: "anonymous", entity: "order", summary: "Order blocked: too many requests" });
+  } catch (err) {
+    console.error("[orders] throttle audit failed", err);
+  }
+  return NextResponse.json({ error: "Too many orders from this connection. Please message us on WhatsApp." }, { status: 429 });
+}
+
+/** Rejected and repeated submissions don't place an order, so they don't use up the order limit. */
+async function releaseOrder(ip: string) {
+  try {
+    await releaseRateLimit("orders", ip, HOUR);
+  } catch (err) {
+    console.error("[orders] rate limit release failed", err);
+  }
+}
 
 export async function POST(req: NextRequest) {
   if (!isSameSiteMutation(req)) {
@@ -13,21 +41,9 @@ export async function POST(req: NextRequest) {
   }
 
   const ip = getClientIp(req.headers);
-  let limited: boolean;
-  try {
-    limited = await consumeRateLimit("orders", ip, 10, 3600_000);
-  } catch (err) {
-    console.error("[orders] rate limit unavailable", err);
-    return NextResponse.json({ error: "Orders are temporarily unavailable. Please try again shortly." }, { status: 503 });
-  }
-  if (limited) {
-    try {
-      await audit({ method: "POST", action: "order_throttled", actor: "anonymous", entity: "order", summary: "Order blocked: too many requests" });
-    } catch (err) {
-      console.error("[orders] throttle audit failed", err);
-    }
-    return NextResponse.json({ error: "Too many orders from this connection. Please message us on WhatsApp." }, { status: 429 });
-  }
+  // A generous cap on all submissions; the stricter limit below only counts orders that are placed.
+  const tooManyAttempts = await rejectIfLimited("order-attempts", ip, MAX_ATTEMPTS);
+  if (tooManyAttempts) return tooManyAttempts;
 
   let body: unknown;
   try {
@@ -56,15 +72,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Please reload checkout and try again." }, { status: 400 });
   }
 
+  const tooManyOrders = await rejectIfLimited("orders", ip, MAX_ORDERS);
+  if (tooManyOrders) return tooManyOrders;
+
   let result: Awaited<ReturnType<typeof createOrder>>;
   try {
     result = await createOrder(parsed.data, checkoutKey);
   } catch (err) {
-    if (err instanceof OrderError) return NextResponse.json({ error: err.message }, { status: 409 });
+    if (err instanceof OrderError) {
+      await releaseOrder(ip);
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
     console.error("[orders] create failed", err);
     return NextResponse.json({ error: "We couldn't confirm whether your order was placed. Retry with the same details or contact us before placing another order." }, { status: 500 });
   }
 
+  if (!result.created) await releaseOrder(ip);
   if (result.created) {
     try {
       const order = await getOrderById(result.id);

@@ -186,13 +186,74 @@ async function seed(tx: Tx) {
   }
 }
 
+const SEED_PRICE_MIGRATION_KEY = "seed_menu_price_list_2026-12-24_v2";
+
+async function reconcileSeedMenu(tx: Tx) {
+  const [migration] = await tx<{ value: string }[]>`
+    SELECT value FROM settings WHERE key = ${SEED_PRICE_MIGRATION_KEY}`;
+  if (migration?.value === "1") return;
+
+  const pence = (p: number) => Math.round(p * 100);
+  for (const [ci, cat] of SEED_MENU.entries()) {
+    let [category] = await tx<{ id: number }[]>`
+      SELECT id FROM categories WHERE slug = ${cat.slug} LIMIT 1`;
+    if (!category) {
+      [category] = await tx<{ id: number }[]>`
+        INSERT INTO categories (name, slug, description, sort_order)
+        VALUES (${cat.name}, ${cat.slug}, ${cat.description}, ${ci}) RETURNING id`;
+    }
+
+    for (const [di, d] of cat.dishes.entries()) {
+      let [dish] = await tx<{ id: number }[]>`
+        SELECT id FROM dishes WHERE category_id = ${category.id} AND name = ${d.name} LIMIT 1`;
+      if (!dish) {
+        [dish] = await tx<{ id: number }[]>`
+          INSERT INTO dishes (category_id, name, description, is_featured, sort_order)
+          VALUES (${category.id}, ${d.name}, ${d.description}, ${d.featured ? 1 : 0}, ${di}) RETURNING id`;
+      }
+
+      let vi = 0;
+      if (d.single !== undefined) {
+        const [variant] = await tx<{ id: number }[]>`
+          SELECT id FROM variants WHERE dish_id = ${dish.id} AND label = ${SINGLE_LABEL} LIMIT 1`;
+        if (variant) {
+          await tx`UPDATE variants SET price_pence = ${pence(d.single)}, is_active = 1, sort_order = ${vi} WHERE id = ${variant.id}`;
+        } else {
+          await tx`INSERT INTO variants (dish_id, label, price_pence, is_active, sort_order) VALUES (${dish.id}, ${SINGLE_LABEL}, ${pence(d.single)}, 1, ${vi})`;
+        }
+        vi++;
+      }
+      await tx`UPDATE variants SET is_active = 0 WHERE dish_id = ${dish.id} AND label = '3L tray'`;
+      for (const [ti, price] of (d.trays ?? []).entries()) {
+        const label = TRAY_LABELS[ti];
+        const [variant] = await tx<{ id: number }[]>`
+          SELECT id FROM variants WHERE dish_id = ${dish.id} AND label = ${label} LIMIT 1`;
+        if (variant) {
+          await tx`UPDATE variants SET price_pence = ${pence(price)}, is_active = 1, sort_order = ${vi} WHERE id = ${variant.id}`;
+        } else {
+          await tx`INSERT INTO variants (dish_id, label, price_pence, is_active, sort_order) VALUES (${dish.id}, ${label}, ${pence(price)}, 1, ${vi})`;
+        }
+        vi++;
+      }
+    }
+  }
+
+  await tx`
+    INSERT INTO settings (key, value) VALUES (${SEED_PRICE_MIGRATION_KEY}, '1')
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+}
+
 async function ensureSchema(sql: Sql) {
   // The advisory lock stops concurrent cold starts from creating the schema or seeding twice.
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(727401)`;
     await tx.unsafe(SCHEMA);
     const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM categories`;
-    if (n === 0) await seed(tx);
+    if (n === 0) {
+      await seed(tx);
+    } else {
+      await reconcileSeedMenu(tx);
+    }
   });
 }
 
